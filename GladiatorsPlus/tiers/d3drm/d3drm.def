@@ -1,0 +1,4 @@
+LIBRARY d3drm
+EXPORTS
+ D3DRMVectorNormalize
+ D3DRMVectorRotate

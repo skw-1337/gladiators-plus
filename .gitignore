@@ -1,0 +1,16 @@
+# compiled binary: attached to GitHub releases, not stored in the repository
+GladiatorsPlus/GladiatorsPlus.exe
+GladiatorsPlus/build/
+*.pdb
+
+# never any game file (The Gladiators belongs to its rights holders)
+*.dat
+*.dbt
+*.dct
+The Gladiators.exe
+dgVoodoo.conf
+*.dll
+# our own d3drm.dll replacement (source next to it)
+!GladiatorsPlus/tiers/d3drm/d3drm.dll
+
+__pycache__/

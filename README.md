@@ -1,0 +1,72 @@
+# Gladiators Plus
+
+A launcher for **The Gladiators: Galactic Circus Games** (Eugen Systems / Arxel Tribe, 2002) on Windows 10/11,
+in the family of [Nocturne Plus](https://github.com/skw-1337/nocturne-plus) and
+[Devil Inside Plus](https://github.com/skw-1337/devil-inside-plus). One menu: click a mode and the game starts.
+
+## What it fixes
+
+| Problem on a modern PC | Fix |
+|---|---|
+| Crash at start (access violation at address 0) | The game needs `d3drm.dll`, which Windows no longer ships. A small replacement, written from scratch, is bundled. |
+| Random crash while loading (about 1 start in 6) | The game's memory manager gives back memory that is still in use. The replacement DLL turns that off, in memory only. |
+| Black screen for 15 seconds or more after choosing a mode | The game asks every window for its title and waits for one of Windows' own that never answers. The title is now read without waiting. |
+| Freeze at start without a Direct3D 8 wrapper | **dgVoodoo 2** (Direct3D 11), with 256 MB of video memory: the game reads more than 2 GB as a negative number. |
+| The picture stays in a small window | Borderless full screen, checked while the game runs. |
+| A flickering square around the mouse pointer | The game draws a glow that its small cursor image cuts off. It is removed; *FIXES > SQUARE CURSOR* brings it back. |
+| Settings cannot be saved in `Program Files` | The launcher copies the game to a normal folder; the original installation is kept. |
+
+No original game file is changed, unless you click **GO BACK TO 1.1**, which can be undone. Everything added can be removed from **FILES AND LOG**.
+
+### Unofficial patch
+
+The random crash, black screen and cursor fixes form an unofficial patch for version 1.1. The **FIXES** page turns each one
+on or off; they work in memory, so no original file changes. It is not the official 1.2: that patch only adds multiplayer
+features (return to the menu, passwords, co-op maps...), and none of them are included here.
+
+## Install
+
+1. Install the game (your own copy).
+2. Run `GladiatorsPlus.exe` (**never as administrator**). If the game is in `Program Files`, press **COPY THE GAME**: one click,
+   it goes to `C:\Jeux` or `C:\Games`.
+3. Patch the *copy*: in the patch installer, choose the folder shown at the bottom of the launcher.
+   - **1.1 Multiplayer**, in your language. It already includes the 1.1 Single Player patch.
+   - **1.1 to 1.2** is optional. It mostly adds online co-op, and it refuses some serial numbers that 1.1 accepts.
+   - Saves made during a mission in 1.0 do not load in 1.1.
+4. Click a mode.
+
+The launcher shows the installed version and which patch is missing. dgVoodoo 2.87.5 is downloaded at the first launch
+from its author's official release and checked against a pinned SHA-256.
+
+`GladiatorsPlus.exe /jouer` starts the last mode directly.
+
+## Which case are you in?
+
+The launcher recognises each case and shows what to do on its first page.
+
+| Your game | What the launcher shows | What to do |
+|---|---|---|
+| Not found | A folder window | Choose the folder that contains `The Gladiators.exe`. |
+| The wrong copy was found, or the game was moved | Another path at the bottom | *FILES AND LOG > CHANGE FOLDER*. |
+| In `Program Files` | "Windows blocks saving..." | **COPY THE GAME**, then patch the copy. |
+| 1.0 | "Version 1.0.0 (no patch)" | Install the 1.1 Multiplayer patch in your language. |
+| 1.1, single player patch only | "(single player patch only)" | Fine for single player. Add the Multiplayer patch to play with others. |
+| 1.1 | "Version 1.1.0 + unofficial patch" | Play. |
+| 1.2, and it starts | "Version 1.2.0" | Play. Nothing to change. |
+| 1.2 crashes at startup | **GO BACK TO 1.1** | One click. The 1.2 files are kept, and *put 1.2 back* restores them. |
+| 1.2, without the `Old2` folder | "install the game again" | The 1.1 program is gone: reinstall, then only the 1.1 Multiplayer patch. |
+| Went back by hand, and 1.1 crashes | **REPAIR** | One click moves `DataZPatch003.dat`, left over from 1.2. |
+| Another language | "Unlisted version" | Play once: the version is read from the game. 1.2 is recognised by its files. |
+| "CD number 2 not found" | A message from the game | Insert or mount CD 2. |
+
+Only the French version has been tested. Going back to 1.1 does not change the serial number check of either version.
+
+## Building
+
+`GladiatorsPlus\compiler.bat` uses the C# compiler that comes with Windows. `GladiatorsPlus\tester.bat` runs the tests,
+without any game file. Technical notes: [`GladiatorsPlus/TECHNICAL.md`](GladiatorsPlus/TECHNICAL.md).
+
+## Credits and license
+
+**dgVoodoo 2** by Dege: <https://github.com/dege-diosg/dgVoodoo2> (downloaded, not redistributed).
+Made by skw-1337, [MIT license](LICENSE). The Gladiators is © its rights holders; no game data or art is included.

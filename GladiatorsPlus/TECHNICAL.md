@@ -1,0 +1,66 @@
+# Technical notes
+
+Observed on the French release, exe 1.0.0 and 1.1.0, Windows 11 (build 26100).
+
+## Versions
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `The Gladiators.exe` 1.0.0 | 1,376,256 | `4364b89cd7ba216aa19621410caf2f64235fe472973cdaa83a827e78b8a37c70` |
+| `The Gladiators.exe` 1.1.0 (French) | 1,430,016 | `ce57d9e930561c3b06494025a4e21c0ce457eb0b291aa0225cad52520e57d84e` |
+| `DataZPatch001.dat` (1.1 single player) | 3,121,889 | `7fe866bcdf311760e01c556768b4285f9a3c2e491d58978e5f9d0d1970a2b1a6` |
+| `DataZPatch002.dat` (1.1 multiplayer) | 26,754,092 | `c6d6827eda52b5bbd71b25cb949ef477bbfe2006a04db9e45eb1670ee310c1e2` |
+
+For any other exe, the version is read from the title of the start window (`The Gladiators (1.1.0)`, class
+`TfmDelphiStartWindow`) and remembered with the exe's hash. 
+
+**1.2 and serial numbers.** The French 1.2 exe (1,436,672 bytes, SHA-256
+`043424e5dd6b57b59c5ad2b8236d8796a05b8951ac00c8a8b00fce45bf717adc`) checks the installed serial number at startup. When it
+refuses the number, it frees its main object without leaving cleanly, which shows as an access violation at `0040360A`
+instead of a message. A number accepted by 1.1 can be refused by 1.2. This is a licence check, so Gladiators Plus leaves it
+alone. 1.2 has not been seen running yet. The patch also adds `DataZPatch003.dat`, which makes the 1.1 exe crash: remove it
+when going back.
+
+*GO BACK TO 1.1* copies `Old2\The Gladiators.exe` (left by the official patch) over the exe and moves the 1.2 exe and
+`DataZPatch003.dat` to `_GladiatorsPlus\version-1.2`. It undoes itself if a step fails. *put 1.2 back* does the reverse.
+An unlisted exe is taken for 1.2 when `DataZPatch003.dat` is there, unless it is identical to the one in `Old2`.
+
+## d3drm.dll (`tiers/d3drm`)
+
+The exe loads it dynamically and calls only `D3DRMVectorNormalize` and `D3DRMVectorRotate`; without the DLL it calls
+address 0. The replacement was compared with Microsoft's DLL on 200,000 random cases: largest difference 2.4e-7.
+It also does four things in the memory of the game process:
+
+- **Heap.** The Borland runtime uses dlmalloc 2.6. Above 256 KB free at the top of the heap, `free` trims it, and the
+  emulated `sbrk` can `VirtualFree` a region that still holds live objects. `trim_threshold` (state + 0x344) is set to
+  its maximum. The state is found through the signature of `free`, required to match exactly once, and its factory
+  values are checked before writing. 36 starts out of 36 without a crash, against about 1 crash in 6 before.
+- **Window titles.** When a mode starts, the game calls `GetWindowTextA` on every window. For a window of the same
+  process, Windows sends `WM_GETTEXT` and waits; DXGI's `DXGIWatchdogThreadWindow` does not answer once the game has the
+  focus. For windows of another thread of the game, the import now goes to `InternalGetWindowText`, which returns the
+  title kept by Windows. The game still sees every window and its real title.
+
+- **Full screen** (option `P` of the `GLADIATORSPLUS` environment variable, set by the launcher). The game sets its window
+  back to 1024x768 after creating the device. `Present` is followed, and the window gets the size of the screen again
+  from the first frame, in the game's own thread. The launcher only steps in later if that failed.
+- **Switches.** The heap and window title fixes are on by default, also without the launcher; options `m` and `t` turn them off.
+- **Cursor** (option `C`). The game itself draws an animated glow around the pointer in the 32x32 image it gives to
+  `SetCursorProperties`, so the glow is cut into a square. Only opaque pixels and their direct neighbours are kept; the
+  game's surface is restored afterwards. A fully translucent cursor is left as it is.
+
+Results are published in the names of three events: `GladiatorsPlus-tas-<pid>-<1 = applied>`,
+`GladiatorsPlus-titres-<pid>-<imports redirected>` and `GladiatorsPlus-ecran-<pid>-<imports redirected>`. The launcher writes them in its log.
+
+The game's CD check and anti-debugging code are left alone.
+
+## dgVoodoo
+
+- `VRAM = 256`: the game reads video memory as a signed 32-bit number.
+- Keys are written section by section. An invalid value anywhere makes dgVoodoo ignore the whole file, silently:
+  `VideoCard = internal3D` is valid in `[DirectX]` and not in `[Glide]`.
+- `borderless, fullscreensize` is not enough when the game starts without the focus or in a window (it then goes to
+  1030x797). The launcher checks the window every half second and gives it the size of the screen.
+  It waits until the size has not changed for 2 seconds and the window answers: resizing it while Direct3D starts
+  (window still at 646x509) crashed the game once with code 0xC000041D.
+- Tested with 2.87.5, downloaded by the launcher: 12 borderless starts out of 12 without a crash, up to the main menu.
+- In window mode the game has no frame, stays at the top left, and minimizes when it loses the focus.
