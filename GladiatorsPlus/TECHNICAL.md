@@ -68,7 +68,8 @@ The game's CD check and anti-debugging code are left alone.
 ## Start window and languages
 
 The mode is chosen by position, because captions are translated: the visible `TButton` children, sorted from top to bottom,
-are read me, single player, network, Internet, video, sound. With fewer than 6, nothing is clicked. The English program also
+are read me, single player, network, Internet, video, sound. The 2002 English demo has 5 (no Internet).
+With fewer, nothing is clicked. The English program also
 has `TfmDelphiStartWindow_VersionUS`, whose buttons are `TSpeedButton`: they have no window of their own, so the click is
 posted to the form, at positions read from its resource (425 wide, one button every 48 pixels from 216). That second path has not
 been tried on a running game.

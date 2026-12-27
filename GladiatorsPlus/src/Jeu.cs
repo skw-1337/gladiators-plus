@@ -413,6 +413,10 @@ namespace GladiatorsPlus
             return new System.Drawing.Point(largeur / 2, (int)((216 + 48 * rang + 24) * (long)largeur / 425));
         }
 
+        /// <summary>5 boutons dans la demo (pas d'Internet), 6 ou 7 dans le jeu. Avec moins, la fenetre n'est pas complete ou est inconnue :
+        /// on ne clique pas, le joueur choisit lui-meme.</summary>
+        public static bool RangValable(int rang, int boutons) { return boutons >= 6 || boutons == 5 && rang <= 2; }
+
         static bool Choisir(IntPtr f, int rang, bool dessines)
         {
             if (dessines)
@@ -424,7 +428,7 @@ namespace GladiatorsPlus
             }
             var b = new List<KeyValuePair<int, IntPtr>>();
             EnumChildWindows(f, (h, l) => { if (IsWindowVisible(h) && Classe(h) == "TButton") { Rect q; GetWindowRect(h, out q); b.Add(new KeyValuePair<int, IntPtr>(q.H, h)); } return true; }, IntPtr.Zero);
-            if (b.Count < 6) return false;   // fenetre pas encore complete, ou inconnue : le joueur choisit lui-meme
+            if (!RangValable(rang, b.Count)) return false;
             b.Sort((x, y) => x.Key.CompareTo(y.Key));
             PostMessage(b[rang].Value, 0xF5, IntPtr.Zero, IntPtr.Zero);
             return true;
