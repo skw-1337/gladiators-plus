@@ -59,7 +59,15 @@ The launcher recognises each case and shows what to do on its first page.
 | Another language | "Unlisted version" | Play once: the version is read from the game. 1.2 is recognised by its files. |
 | "CD number 2 not found" | A message from the game | Insert or mount CD 2. |
 
-Only the French version has been tested. Going back to 1.1 does not change the serial number check of either version.
+### Languages
+
+| Version | State |
+|---|---|
+| French 1.0, 1.1 | Tested, all three modes. |
+| English disc | Recognised. The code the random crash fix looks for is there, and its different start window is handled, but the game has not been seen running: it refused the serial number of a French copy. |
+| Russian and others | Not tested. The mode is chosen by the position of the buttons, not their text. If it is not chosen, click it in the game's own window. |
+
+Reports are welcome, with the content of *FILES AND LOG*. Going back to 1.1 does not change the serial number check of either version.
 
 ## Building
 

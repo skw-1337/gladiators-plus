@@ -79,6 +79,9 @@ namespace GladiatorsPlus
             e = J(null, true, true, true, utilisable: true); Verifier("1.2 autre langue : reconnue a ses donnees", e.Action == Action12.Revenir && e.Titre.Contains("1.2"));
             Verifier("1.1 autre langue + reste de 1.2 : reparer", J(null, true, true, true, identique: true).Action == Action12.Reparer);
             Verifier("inconnue : jouable", J(null).Niveau == Niveau.Inconnu && J(null).Action == Action12.Aucune);
+            Verifier("rang des modes", Jeu.RangDuMode("solo") == 1 && Jeu.RangDuMode("reseau") == 2 && Jeu.RangDuMode("internet") == 3 && Jeu.RangDuMode("menu") == -1);
+            Verifier("fenetre anglaise : centre des boutons", Jeu.CentreDessine(1, 425) == new System.Drawing.Point(212, 288) && Jeu.CentreDessine(3, 850) == new System.Drawing.Point(425, 768));
+            e = Jeu.Juger(new Indices { DisqueAnglais = true }); Verifier("disque anglais : reconnu", e.Titre.Contains("English") && e.Conseil.Contains("serial number"));
             Bascule(Path.Combine(racine, "bascule"));
 
             // dossier du jeu factice

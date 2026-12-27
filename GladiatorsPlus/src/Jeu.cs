@@ -25,7 +25,7 @@ namespace GladiatorsPlus
     class EtatVersion { public string Version, Titre, Conseil; public Niveau Niveau; public Action12 Action; }
 
     /// <summary>Ce qui a ete trouve dans le dossier du jeu.</summary>
-    class Indices { public string Version; public bool Solo, Multi, Donnees12, AncienUtilisable, AncienIdentique, Garde12; }
+    class Indices { public string Version; public bool Solo, Multi, Donnees12, AncienUtilisable, AncienIdentique, Garde12, DisqueAnglais; }
 
     class Jeu
     {
@@ -33,6 +33,7 @@ namespace GladiatorsPlus
         public const string Sha100 = "4364B89CD7BA216AA19621410CAF2F64235FE472973CDAA83A827E78B8A37C70";
         public const string Sha110 = "CE57D9E930561C3B06494025A4E21C0CE457EB0B291AA0225CAD52520E57D84E";   // 1.1 francais
         public const string Sha120 = "043424E5DD6B57B59C5AD2B8236D8796A05B8951AC00C8A8B00FCE45BF717ADC";   // 1.2 francais : verifie le numero de serie plus severement
+        const string ShaAnglais = "7C989AA26393249684095B1F75A260F5F66F55FB3A278B1487A8E189FACAA77B";   // disque anglais, sans patch
         const string Desinstallation = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\The Gladiators_is1";
 
         public readonly string Dossier, Reserve, Originaux;
@@ -135,7 +136,7 @@ namespace GladiatorsPlus
             string ancien = File.Exists(ExeAncien) ? Sha256(ExeAncien) : null;
             return Juger(new Indices
             {
-                Version = v, Solo = File.Exists(Patch(1)), Multi = File.Exists(Patch(2)), Donnees12 = File.Exists(Patch(3)),
+                Version = v, DisqueAnglais = sha == ShaAnglais, Solo = File.Exists(Patch(1)), Multi = File.Exists(Patch(2)), Donnees12 = File.Exists(Patch(3)),
                 AncienIdentique = ancien == sha, AncienUtilisable = ancien != null && ancien != sha && ancien != Sha100 && ancien != Sha120,
                 Garde12 = File.Exists(Path.Combine(Garde, NomExe)) && File.Exists(Path.Combine(Garde, "DataZPatch003.dat")),
             });
@@ -159,6 +160,11 @@ namespace GladiatorsPlus
                 e.Titre = n != null ? "Version " + v : "Version 1.2 (unlisted)";
                 if (i.AncienUtilisable) { e.Action = Action12.Revenir; e.Conseil = "Crash at startup? 1.2 refused your serial number. One click brings back 1.1, and 1.2 is kept aside."; }
                 else e.Conseil = "If it crashes at startup, 1.2 refused your serial number. The 1.1 program is not in the Old2 folder: install the game again, then only the 1.1 Multiplayer patch.";
+            }
+            else if (n == null && i.DisqueAnglais)
+            {
+                e.Niveau = Niveau.Inconnu; e.Titre = "English disc version";
+                e.Conseil = "You can play. If it crashes at startup, it refused your serial number: install it with the one from your English box.";
             }
             else if (n == null)
             {
@@ -397,19 +403,42 @@ namespace GladiatorsPlus
             return p;
         }
 
-        public static string BoutonDuMode(string mode)
+        /// <summary>Rang du bouton dans la fenetre de demarrage, de haut en bas (0 = lisez-moi). Le texte change avec la langue, pas l'ordre.</summary>
+        public static int RangDuMode(string mode) { return mode == "solo" ? 1 : mode == "reseau" ? 2 : mode == "internet" ? 3 : -1; }
+
+        /// <summary>Version anglaise : les boutons sont dessines sur la fenetre (425 de large, un tous les 48 pixels a partir de 216).
+        /// Rend le centre du bouton pour la largeur donnee.</summary>
+        public static System.Drawing.Point CentreDessine(int rang, int largeur)
         {
-            return mode == "solo" ? "Solo Game" : mode == "reseau" ? "Multiplayer Game" : mode == "internet" ? "Multiplayer Game (Internet)" : null;
+            return new System.Drawing.Point(largeur / 2, (int)((216 + 48 * rang + 24) * (long)largeur / 425));
+        }
+
+        static bool Choisir(IntPtr f, int rang, bool dessines)
+        {
+            if (dessines)
+            {
+                Rect c; GetClientRect(f, out c); if (c.D <= 0) return false;
+                var p = CentreDessine(rang, c.D); var l = (IntPtr)(p.Y << 16 | p.X);
+                PostMessage(f, 0x201, (IntPtr)1, l); PostMessage(f, 0x202, IntPtr.Zero, l);
+                return true;
+            }
+            var b = new List<KeyValuePair<int, IntPtr>>();
+            EnumChildWindows(f, (h, l) => { if (IsWindowVisible(h) && Classe(h) == "TButton") { Rect q; GetWindowRect(h, out q); b.Add(new KeyValuePair<int, IntPtr>(q.H, h)); } return true; }, IntPtr.Zero);
+            if (b.Count < 6) return false;   // fenetre pas encore complete, ou inconnue : le joueur choisit lui-meme
+            b.Sort((x, y) => x.Key.CompareTo(y.Key));
+            PostMessage(b[rang].Value, 0xF5, IntPtr.Zero, IntPtr.Zero);
+            return true;
         }
 
         /// <summary>Suit le demarrage : lit la version dans le titre de la fenetre de demarrage, clique le mode choisi,
         /// note l'etat des correctifs. Rend quand la fenetre de jeu est ouverte, au bout de 30 s ou si le jeu se ferme.</summary>
         public void Suivre(Process p, Reglages r)
         {
-            string bouton = BoutonDuMode(r.Mode); bool versionLue = false;
+            int rang = RangDuMode(r.Mode); bool versionLue = false;
             for (int i = 0; i < 150 && !p.WaitForExit(200); i++)
             {
-                IntPtr f = FenetreDe(p.Id, "TfmDelphiStartWindow");
+                IntPtr f = FenetreDe(p.Id, "TfmDelphiStartWindow"); bool dessines = f == IntPtr.Zero;
+                if (dessines) f = FenetreDe(p.Id, "TfmDelphiStartWindow_VersionUS");
                 if (f != IntPtr.Zero)
                 {
                     if (!versionLue)
@@ -425,11 +454,7 @@ namespace GladiatorsPlus
                         Journal.Note("Unofficial patch - random crash fix: {0}; black screen fix: {1}; clean cursor: {3}; display hook: {2}", !r.CorrectifMemoire ? "off (your choice)" : EtatDll("tas", p.Id) == 1 ? "on" : "NOT APPLIED (" + EtatDll("tas", p.Id) + ")",
                             !r.CorrectifEcranNoir ? "off (your choice)" : EtatDll("titres", p.Id) > 0 ? "on" : "NOT APPLIED", r.Affichage != "bordure" && !r.CurseurNet ? "not needed" : EtatDll("ecran", p.Id) > 0 ? "on" : "NOT APPLIED", r.CurseurNet ? "on" : "off (your choice)");
                     }
-                    if (bouton != null)
-                    {
-                        IntPtr b = Enfant(f, bouton);
-                        if (b != IntPtr.Zero) { PostMessage(b, 0xF5, IntPtr.Zero, IntPtr.Zero); Journal.Note("Mode: {0}", bouton); bouton = null; }
-                    }
+                    if (rang >= 0 && Choisir(f, rang, dessines)) { Journal.Note("Mode: {0}{1}", r.Mode == "solo" ? "single player" : r.Mode == "reseau" ? "local network" : "Internet", dessines ? " (English start window)" : ""); rang = -1; }
                 }
                 IntPtr j = FenetreDe(p.Id, "TfmNewDirectXForm"); if (j == IntPtr.Zero) j = FenetreDe(p.Id, "TfmMainFormReseau");
                 if (j != IntPtr.Zero && f == IntPtr.Zero && versionLue) { Journal.Note("Game window open"); SetForegroundWindow(j); return; }
@@ -463,6 +488,7 @@ namespace GladiatorsPlus
 
         struct Rect { public int G, H, D, B; }
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Rect r);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
         [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f);
@@ -498,18 +524,12 @@ namespace GladiatorsPlus
             {
                 int q; GetWindowThreadProcessId(h, out q);
                 if (q != pid || !IsWindowVisible(h)) return true;
-                var s = new StringBuilder(128); GetClassName(h, s, 128);
-                if (s.ToString() != classe) return true;
+                if (Classe(h) != classe) return true;
                 r = h; return false;
             }, IntPtr.Zero);
             return r;
         }
 
-        static IntPtr Enfant(IntPtr f, string texte)
-        {
-            IntPtr r = IntPtr.Zero;
-            EnumChildWindows(f, (h, l) => { if (IsWindowVisible(h) && Titre(h) == texte) { r = h; return false; } return true; }, IntPtr.Zero);
-            return r;
-        }
+        static string Classe(IntPtr h) { var s = new StringBuilder(128); GetClassName(h, s, 128); return s.ToString(); }
     }
 }

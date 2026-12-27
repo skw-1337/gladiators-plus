@@ -64,3 +64,11 @@ The game's CD check and anti-debugging code are left alone.
   (window still at 646x509) crashed the game once with code 0xC000041D.
 - Tested with 2.87.5, downloaded by the launcher: 12 borderless starts out of 12 without a crash, up to the main menu.
 - In window mode the game has no frame, stays at the top left, and minimizes when it loses the focus.
+
+## Start window and languages
+
+The mode is chosen by position, because captions are translated: the visible `TButton` children, sorted from top to bottom,
+are read me, single player, network, Internet, video, sound. With fewer than 6, nothing is clicked. The English program also
+has `TfmDelphiStartWindow_VersionUS`, whose buttons are `TSpeedButton`: they have no window of their own, so the click is
+posted to the form, at positions read from its resource (425 wide, one button every 48 pixels from 216). That second path has not
+been tried on a running game.
