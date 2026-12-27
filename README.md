@@ -64,7 +64,7 @@ The launcher recognises each case and shows what to do on its first page.
 | Version | State |
 |---|---|
 | French 1.0, 1.1 | Tested, all three modes. |
-| English disc | Recognised. The code the random crash fix looks for is there, and its different start window is handled, but the game has not been seen running: it refused the serial number of a French copy. |
+| English disc | Recognised. The code the random crash fix looks for is there, and its different start window is handled, but the game has not been seen running: files copied from the disc, without its installer, crash at startup, probably at the serial number check. |
 | English demo (August 2002) | Not supported: it crashes at most starts, with or without the launcher's fixes. It was used to check that the mode is chosen when captions differ. |
 | Russian and others | Not tested. The mode is chosen by the position of the buttons, not their text. If it is not chosen, click it in the game's own window. |
 
