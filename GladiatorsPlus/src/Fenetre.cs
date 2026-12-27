@@ -337,7 +337,12 @@ namespace GladiatorsPlus
             }, () =>
             {
                 if (direct && p.ExitCode == 0) { Close(); return; }
-                if (p.ExitCode != 0 && version.Action == Action12.Revenir) { Aller(Vue.Accueil); Dire("1.2 stopped. If it was at startup, it refused your serial number: click GO BACK TO 1.1.", Dessin.Or); }
+                if (jeu.NumeroRefuse)
+                {
+                    Aller(Vue.Accueil);
+                    Dire(version.Action == Action12.Revenir ? "1.2 probably refused your serial number. Click GO BACK TO 1.1." : "This version probably refused your serial number. Check it against your box.", Dessin.Or);
+                }
+                else if (p.ExitCode != 0 && version.Action == Action12.Revenir) { Aller(Vue.Accueil); Dire("1.2 stopped. If it was at startup, it refused your serial number: click GO BACK TO 1.1.", Dessin.Or); }
                 else if (p.ExitCode != 0) Dire(string.Format("The game stopped with code 0x{0:X8}. Details: FILES AND LOG.", p.ExitCode), Dessin.Or);
             });
         }

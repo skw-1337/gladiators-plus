@@ -438,9 +438,17 @@ namespace GladiatorsPlus
         /// note l'etat des correctifs. Rend quand la fenetre de jeu est ouverte, au bout de 30 s ou si le jeu se ferme.</summary>
         public void Suivre(Process p, Reglages r)
         {
-            int rang = RangDuMode(r.Mode); bool versionLue = false;
+            int rang = RangDuMode(r.Mode); bool versionLue = false; NumeroRefuse = false;
             for (int i = 0; i < 150 && !p.WaitForExit(200); i++)
             {
+                IntPtr erreur = versionLue ? IntPtr.Zero : FenetreDe(p.Id, "#32770");
+                if (erreur != IntPtr.Zero && EstRefus(TexteDe(erreur)))
+                {
+                    NumeroRefuse = true;
+                    Journal.Note("Stopped before the start window (access violation at 0040360A): this version probably refused the serial number");
+                    try { p.Kill(); p.WaitForExit(3000); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+                    return;
+                }
                 IntPtr f = FenetreDe(p.Id, "TfmDelphiStartWindow"); bool dessines = f == IntPtr.Zero;
                 if (dessines) f = FenetreDe(p.Id, "TfmDelphiStartWindow_VersionUS");
                 if (f != IntPtr.Zero)
@@ -519,7 +527,7 @@ namespace GladiatorsPlus
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 
-        static string Titre(IntPtr h) { var s = new StringBuilder(256); GetWindowText(h, s, 256); return s.ToString(); }
+        static string Titre(IntPtr h) { var s = new StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
 
         static IntPtr FenetreDe(int pid, string classe)
         {
@@ -532,6 +540,20 @@ namespace GladiatorsPlus
                 r = h; return false;
             }, IntPtr.Zero);
             return r;
+        }
+
+        /// <summary>Vrai si le dernier lancement s'est arrete comme le font la 1.2 et la version anglaise quand elles refusent le numero de serie.
+        /// Le controle n'est pas touche : on remplace seulement la boite d'erreur du jeu par une explication.</summary>
+        public bool NumeroRefuse { get; private set; }
+
+        /// <summary>L'adresse suffit : le reste du message depend de la langue de Windows.</summary>
+        public static bool EstRefus(string message) { return message.IndexOf("0040360A", StringComparison.OrdinalIgnoreCase) >= 0; }
+
+        static string TexteDe(IntPtr boite)
+        {
+            var s = new StringBuilder();
+            EnumChildWindows(boite, (h, l) => { s.Append(Titre(h)).Append(' '); return true; }, IntPtr.Zero);
+            return s.ToString();
         }
 
         static string Classe(IntPtr h) { var s = new StringBuilder(128); GetClassName(h, s, 128); return s.ToString(); }

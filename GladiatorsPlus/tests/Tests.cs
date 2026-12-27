@@ -81,6 +81,7 @@ namespace GladiatorsPlus
             Verifier("inconnue : jouable", J(null).Niveau == Niveau.Inconnu && J(null).Action == Action12.Aucune);
             Verifier("rang des modes", Jeu.RangDuMode("solo") == 1 && Jeu.RangDuMode("reseau") == 2 && Jeu.RangDuMode("internet") == 3 && Jeu.RangDuMode("menu") == -1);
             Verifier("demo : 5 boutons, sans Internet", Jeu.RangValable(1, 5) && Jeu.RangValable(2, 5) && !Jeu.RangValable(3, 5) && Jeu.RangValable(3, 6) && !Jeu.RangValable(1, 3));
+            Verifier("arret au numero de serie reconnu", Jeu.EstRefus("Violation d'acces a l'adresse 0040360A dans le module") && Jeu.EstRefus("Access violation at address 0040360a") && !Jeu.EstRefus("Access violation at address 00000000"));
             Verifier("fenetre anglaise : centre des boutons", Jeu.CentreDessine(1, 425) == new System.Drawing.Point(212, 288) && Jeu.CentreDessine(3, 850) == new System.Drawing.Point(425, 768));
             e = Jeu.Juger(new Indices { DisqueAnglais = true }); Verifier("disque anglais : reconnu", e.Titre.Contains("English") && e.Conseil.Contains("serial number"));
             Bascule(Path.Combine(racine, "bascule"));

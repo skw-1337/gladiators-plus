@@ -73,3 +73,6 @@ With fewer, nothing is clicked. The English program also
 has `TfmDelphiStartWindow_VersionUS`, whose buttons are `TSpeedButton`: they have no window of their own, so the click is
 posted to the form, at positions read from its resource (425 wide, one button every 48 pixels from 216). That second path has not
 been tried on a running game.
+
+If the game shows an access violation at `0040360A` before its start window, the launcher closes it and explains that the serial
+number was probably refused. The check itself is not touched.
