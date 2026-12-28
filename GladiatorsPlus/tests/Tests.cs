@@ -73,7 +73,8 @@ namespace GladiatorsPlus
             byte[] z1 = z(exe), z2 = z(gros), tout = Octets(z1, z2); int coupe = z1.Length + 100000;
             Func<string, int, byte[]> entree = (nom, rang) => Octets(nom.Length + 6, "{app}\\" + nom, new byte[16], new byte[3], (byte)4, new byte[3], (byte)4, new byte[12], rang, new byte[16]);
             Func<int, int, int, byte[], byte[], byte[]> lieu = (a, b, debut, brut, comp) => Octets(a, b, debut, brut.Length, comp.Length - 4, Table.Adler32(1, brut, brut.Length), new DateTime(2002, 10, 2).ToFileTime(), 0, 0, (byte)2);
-            Func<bool, byte[]> inst = faux => { var g = (byte[])gros.Clone(); if (faux) g[5]++; return Octets("MZ", new byte[500], System.Text.Encoding.ASCII.GetBytes("Inno Setup Setup Data (3.0.1)".PadRight(64, '\0')), BlocInno(Octets(new byte[40], entree(Jeu.NomExe, 0), entree("Data01.dat", 1), new byte[60])), BlocInno(Octets(lieu(1, 1, 12, exe, z1), lieu(1, 2, 12 + z1.Length, g, z2)))); };
+            Func<byte[], byte[], byte[]> exeInno = (interne, table) => Octets("MZ", new byte[46], "Inno", 256 + interne.Length + table.Length, ~(256 + interne.Length + table.Length), new byte[196], interne, table, "rDlPtS02", new byte[28], 256 + interne.Length, interne.Length > 0 ? 256 : 0);
+            Func<bool, byte[]> inst = faux => { var g = (byte[])gros.Clone(); if (faux) g[5]++; return exeInno(new byte[0], Octets(System.Text.Encoding.ASCII.GetBytes("Inno Setup Setup Data (3.0.1)".PadRight(64, '\0')), BlocInno(Octets(new byte[40], entree(Jeu.NomExe, 0), entree("Data01.dat", 1), new byte[60])), BlocInno(Octets(lieu(1, 1, 12, exe, z1), lieu(1, 2, 12 + z1.Length, g, z2))))); };
             byte[] b1 = Octets("idska32", (byte)0x1a, 0, tout.Take(coupe).ToArray()), b2 = Octets("idska32", (byte)0x1a, 0, tout.Skip(coupe).ToArray());
             foreach (bool brute in new[] { false, true })
             {
@@ -86,6 +87,14 @@ namespace GladiatorsPlus
                 Verifier("CD (" + n + ") : dossier occupe refuse", Refuse(() => Cd.Installer(c1, c2, cible, null, x => { })));
                 Verifier("CD (" + n + ") : CD 2 absent, le dit", Refuse(() => Cd.Installer(c1, null, cible + " 2", null, x => { })));
             }
+            // un seul CD, donnees dans l'exe, numero fourni par l'installateur (edition russe)
+            Func<string, int, byte[]> entree2 = (nom, rang) => Octets(nom.Length + 6, "{app}\\" + nom, new byte[12], new byte[3], (byte)4, new byte[3], (byte)4, new byte[12], rang, new byte[16]);
+            string cle = @"Software\Eugen Systems\The Gladiators", ru = Path.Combine(d, "ru.mdf");
+            Iso(ru, false, "SETUP.EXE", exeInno(tout, Octets(System.Text.Encoding.ASCII.GetBytes("Inno Setup Setup Data (2.0.17)".PadRight(64, '\0')), BlocInno(Octets(new byte[40], entree2(Jeu.NomExe, 0), entree2("Data01.dat", 1), entree2(Jeu.NomExe, 1), cle.Length, cle, 9, "RegNumber", 7, "AB-1234", new byte[60])), BlocInno(Octets(lieu(1, 1, 0, exe, z1), lieu(1, 1, z1.Length, gros, z2))))));
+            Verifier("CD unique : reconnu", Cd.EstCd1(ru)); string cr = Path.Combine(d, "jeu ru"); Cd.Installer(ru, null, cr, null, x => { }, true);
+            Verifier("CD unique : fichiers identiques, numero du CD garde pour ce jeu", File.ReadAllBytes(Path.Combine(cr, "Data01.dat")).SequenceEqual(gros) && File.ReadAllText(Path.Combine(cr, @"_GladiatorsPlus\numero.txt")) == "AB-1234");
+            Verifier("numero : celui du jeu revient", Cd.Retenu("A", "B", "B") == "A"); Verifier("numero : premier lancement, celui du PC", Cd.Retenu(null, "B", null) == "B");
+            Verifier("numero : change a la main, le nouveau est garde", Cd.Retenu("A", "C", "A") == "C"); Verifier("numero : aucun", Cd.Retenu(null, null, null) == null);
             string f1 = Path.Combine(d, "faux1.iso"), f2 = Path.Combine(d, @"iso\Disk-2\CD2\IMAGE.img"); Iso(f1, false, "A.BIN", b1, "A.EXE", inst(true)); bool leve = false;
             try { Cd.Installer(f1, f2, Path.Combine(d, "abime"), null, x => { }); } catch (InvalidDataException) { leve = true; }
             Verifier("CD abime : refuse, rien ne reste", leve && !Directory.GetDirectories(d, "abime*").Any());
@@ -163,6 +172,8 @@ namespace GladiatorsPlus
             Verifier("arret au numero de serie reconnu", Jeu.EstRefus("Violation d'acces a l'adresse 0040360A dans le module") && Jeu.EstRefus("Access violation at address 0040360a") && !Jeu.EstRefus("Access violation at address 00000000"));
             Verifier("fenetre anglaise : centre des boutons", Jeu.CentreDessine(1, 425) == new System.Drawing.Point(212, 288) && Jeu.CentreDessine(3, 850) == new System.Drawing.Point(425, 768));
             e = Jeu.Juger(new Indices { DisqueAnglais = true }); Verifier("disque anglais : reconnu", e.Titre.Contains("English") && e.Conseil.Contains("serial number"));
+            e = J("1.2.0", secours: "1.1.0"); Jeu.Edition(e, Jeu.ShaRusse, 0); Verifier("russe : bon, pas de retour propose", e.Niveau == Niveau.Bon && e.Action == Action12.Aucune && e.Titre.Contains("Russian"));
+            e = J(null, marche: -1); Jeu.Edition(e, Jeu.ShaJaponais, -1); Verifier("japonais refuse : dit quel numero", e.Conseil.Contains("Japanese number") && e.Titre.Contains("did not start"));
             Bascule(Path.Combine(racine, "bascule"));
             Cds(Path.Combine(racine, "cd"));
 

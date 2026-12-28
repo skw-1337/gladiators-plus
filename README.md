@@ -22,7 +22,7 @@ No original game file is changed, unless you change version, which can be undone
 
 The random crash, black screen and cursor fixes form an unofficial patch for 1.0, 1.1 and 1.2 alike. The **FIXES** page turns each one
 on or off; they work in memory, so no original file changes. It is not the official 1.2: that patch only adds multiplayer
-features (return to the menu, passwords, co-op maps...), and none of them are included here. The fixes have been seen working in 1.0 and 1.1; 1.2 has not been seen running yet.
+features (return to the menu, passwords, co-op maps...), and none of them are included here. The fixes have been seen working in 1.0, 1.1 and the Russian 1.2.
 
 ### You can always go back
 
@@ -49,15 +49,17 @@ from its author's official release and checked against a pinned SHA-256.
 
 ### Install from CD
 
-**INSTALL FROM CD** copies the game from your discs or their images (`.iso`, `.ccd`, `.cue`, `.img`, `.bin`), without running
+**INSTALL FROM CD** copies the game from your discs or their images (`.iso`, `.ccd`, `.cue`, `.img`, `.bin`, `.mds`), without running
 the original installer. Choose disc 1; disc 2 is found when it is stored next to it. Every file is checked against the disc's
 own checksums. The window also opens by itself when no game is found.
 
-- Type the serial number **printed on your box**. The launcher only stores it where the game reads it: the game does the check.
+- Type the serial number **printed on your box** (not needed for the Russian edition). The launcher only stores it where the game reads it: the game does the check.
   No number is supplied, and one accepted by an edition can be refused by another.
 - The game still asks for its last CD. If you installed from an `.iso`, the launcher mounts it when you play. Other image
   formats need a virtual drive program.
-- Tested with the French and English discs (Inno Setup 3.0). For any other installer, the launcher says so and copies nothing.
+- All editions read their number from the same place in Windows. The launcher keeps one per game folder and puts the right one
+  back before each start, so several editions can live side by side.
+- Tested with the French, English, Russian and Japanese discs. For any other installer, the launcher says so and copies nothing.
 
 ## Which case are you in?
 
@@ -85,7 +87,9 @@ The launcher recognises each case and shows what to do on its first page.
 | French 1.0, 1.1 | Tested, all three modes. |
 | English disc | Recognised. The code the random crash fix looks for is there, and its different start window is handled, but the game has not been seen running: on the test PC it crashes at startup, also with Microsoft's own `d3drm.dll`, at the same place as 1.2 when it refuses a serial number. |
 | English demo (August 2002) | Not supported: it crashes at most starts, with or without the launcher's fixes. It was used to check that the mode is chosen when captions differ. |
-| Russian and others | Not tested. The mode is chosen by the position of the buttons, not their text. If it is not chosen, click it in the game's own window. |
+| Russian (Russobit-M, 2003) | **Works.** It is version 1.2.0. Installed from its CD; single player, local network and Internet open, 11 starts out of 11, with every fix on. Its serial number is on the disc: the original installer records it, and so does the launcher, for this edition only. |
+| Japanese (Natsume, 2003) | Installs from its two CDs. It needs the Japanese serial number on the back of its manual: with a number from another edition, it stops at startup. Not seen running yet. |
+| Others | Not tested. The mode is chosen by the position of the buttons, not their text. If it is not chosen, click it in the game's own window. |
 
 Reports are welcome, with the content of *FILES AND LOG*. Changing version does not change the serial number check of either version.
 

@@ -41,6 +41,7 @@ namespace GladiatorsPlus
         public const string Sha110 = "CE57D9E930561C3B06494025A4E21C0CE457EB0B291AA0225CAD52520E57D84E";   // 1.1 francais
         public const string Sha120 = "043424E5DD6B57B59C5AD2B8236D8796A05B8951AC00C8A8B00FCE45BF717ADC";   // 1.2 francais : verifie le numero de serie plus severement
         const string ShaAnglais = "7C989AA26393249684095B1F75A260F5F66F55FB3A278B1487A8E189FACAA77B";   // disque anglais, sans patch
+        public const string ShaRusse = "CA6DED0785C3F4EB17BF0760C69F29126214C57D85C11C3D70E6F78FAF5BDB58", ShaJaponais = "FF07337D35696AEE2E2ECE9020B17F5E5777B571736ED128787192C4DE37A652";   // Russobit-M 2003 (1.2.0), Natsume 2003
         const string Desinstallation = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\The Gladiators_is1";
 
         public readonly string Dossier, Reserve, Originaux;
@@ -148,7 +149,7 @@ namespace GladiatorsPlus
 
         string VersionDe(string sha, Reglages r)
         {
-            if (sha == Sha100) return "1.0.0"; if (sha == Sha110) return "1.1.0"; if (sha == Sha120) return "1.2.0";
+            if (sha == Sha100) return "1.0.0"; if (sha == Sha110) return "1.1.0"; if (sha == Sha120 || sha == ShaRusse) return "1.2.0";
             return r.VersionApprise.StartsWith(sha + "=", StringComparison.OrdinalIgnoreCase) ? r.VersionApprise.Substring(sha.Length + 1) : null;
         }
 
@@ -224,7 +225,17 @@ namespace GladiatorsPlus
                 Version = v ?? (a != null ? a.Version : null), DisqueAnglais = sha == ShaAnglais, Solo = File.Exists(Patch(1)), Multi = File.Exists(Patch(2)), Donnees12 = File.Exists(Patch(3)),
                 AncienIdentique = File.Exists(old2) && Sha256(old2) == sha, Marche = a != null && a.Donnees.SequenceEqual(DonneesPresentes()) ? a.Marche : 0, Secours = s != null ? s.Nom : null,
             };
-            var j = Juger(i); j.Secours = s; j.Choix = l; return j;
+            var j = Juger(i); j.Secours = s; j.Choix = l; if (j.Action != Action12.Reparer) Edition(j, sha, i.Marche); return j;
+        }
+
+        /// <summary>Editions russe et japonaise : elles ne se patchent pas, et leur numero a sa propre origine.</summary>
+        public static void Edition(EtatVersion e, string sha, int marche)
+        {
+            if (sha != ShaRusse && sha != ShaJaponais) return;
+            bool ru = sha == ShaRusse; e.Titre = (ru ? "Russian edition 1.2.0" : "Japanese edition" + (e.Version != null ? " " + e.Version : "")) + (marche < 0 ? " did not start" : "");
+            if (marche < 0) { if (e.Secours == null) e.Conseil = ru ? "Its serial number comes from its own disc: use INSTALL FROM CD again. Details: FILES AND LOG." : "It needs a Japanese number: see the sticker on the back of its manual."; return; }
+            e.Action = Action12.Aucune; e.Niveau = ru || marche > 0 ? Niveau.Bon : Niveau.Conseil;
+            e.Conseil = ru ? "Good to play. Its serial number comes from its own disc." : marche > 0 ? "Good to play: it already started on this PC." : "You can play. It needs a Japanese number: see the sticker on the back of its manual.";
         }
 
         /// <summary>Etat et conseil dans chaque situation. Donnees des patchs : 001 = 1.1 solo, 002 = 1.1 multijoueur, 003 = 1.2.</summary>
@@ -549,15 +560,17 @@ namespace GladiatorsPlus
             for (int i = 0; i < 150 && !p.WaitForExit(200); i++)
             {
                 IntPtr erreur = versionLue ? IntPtr.Zero : FenetreDe(p.Id, "#32770");
-                if (erreur != IntPtr.Zero && EstRefus(TexteDe(erreur)))
+                if (erreur != IntPtr.Zero && (EstRefus(TexteDe(erreur)) || (TexteDe(erreur).Contains("EAccessViolation") && ShaExe() == ShaJaponais)))
                 {
                     NumeroRefuse = true;
-                    Journal.Note("Stopped before the start window (access violation at 0040360A): this version probably refused the serial number");
+                    Journal.Note("Stopped before the start window (access violation): this version probably refused the serial number");
                     try { p.Kill(); p.WaitForExit(3000); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
                     return;
                 }
                 IntPtr f = FenetreDe(p.Id, "TfmDelphiStartWindow"); bool dessines = f == IntPtr.Zero;
+                // boutons dessines, meme disposition : anglais (_VersionUS), russe et sans doute japonais (_Unicode)
                 if (dessines) f = FenetreDe(p.Id, "TfmDelphiStartWindow_VersionUS");
+                if (f == IntPtr.Zero) f = FenetreDe(p.Id, "TfmDelphiStartWindow_Unicode");
                 if (f != IntPtr.Zero)
                 {
                     if (!versionLue)
@@ -574,9 +587,9 @@ namespace GladiatorsPlus
                         Journal.Note("Unofficial patch - random crash fix: {0}; black screen fix: {1}; clean cursor: {3}; display hook: {2}", !r.CorrectifMemoire ? "off (your choice)" : EtatDll("tas", p.Id) == 1 ? "on" : "NOT APPLIED (" + EtatDll("tas", p.Id) + ")",
                             !r.CorrectifEcranNoir ? "off (your choice)" : EtatDll("titres", p.Id) > 0 ? "on" : "NOT APPLIED", r.Affichage != "bordure" && !r.CurseurNet ? "not needed" : EtatDll("ecran", p.Id) > 0 ? "on" : "NOT APPLIED", r.CurseurNet ? "on" : "off (your choice)");
                     }
-                    if (rang >= 0 && Choisir(f, rang, dessines)) { Journal.Note("Mode: {0}{1}", r.Mode == "solo" ? "single player" : r.Mode == "reseau" ? "local network" : "Internet", dessines ? " (English start window)" : ""); rang = -1; }
+                    if (rang >= 0 && Choisir(f, rang, dessines)) { Journal.Note("Mode: {0}{1}", r.Mode == "solo" ? "single player" : r.Mode == "reseau" ? "local network" : "Internet", dessines ? " (drawn buttons)" : ""); rang = -1; }
                 }
-                IntPtr j = FenetreDe(p.Id, "TfmNewDirectXForm"); if (j == IntPtr.Zero) j = FenetreDe(p.Id, "TfmMainFormReseau");
+                IntPtr j = FenetreDe(p.Id, "TfmNewDirectXForm"); if (j == IntPtr.Zero) j = FenetreDe(p.Id, "TfmMainFormReseau"); if (j == IntPtr.Zero) j = FenetreDe(p.Id, "TfmMainFormReseau_Unicode");
                 if (j != IntPtr.Zero && f == IntPtr.Zero && versionLue) { Journal.Note("Game window open"); SetForegroundWindow(j); return; }
             }
         }

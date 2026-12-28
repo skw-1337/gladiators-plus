@@ -220,7 +220,7 @@ namespace GladiatorsPlus
             var q = new RectangleF(44, 456, 534, 90);
             Dessin.Metal(g, q, 18, false, false);
             using (var b = new SolidBrush(version.Niveau == Niveau.Bon ? Color.FromArgb(0, 150, 160) : version.Niveau == Niveau.Conseil ? Color.FromArgb(214, 130, 0) : Dessin.Ombre)) g.FillRectangle(b, q.X + 20, q.Y + 10, 8, 22);
-            using (var f = Dessin.Gros(22)) Dessin.Ecrire(g, version.Titre.ToUpperInvariant() + (version.Action == Action12.Aucune && jeu.Inscriptible && (r.CorrectifMemoire || r.CorrectifEcranNoir || r.CurseurNet) ? " + UNOFFICIAL PATCH" : ""), f, Dessin.Noir, new RectangleF(q.X + 34, q.Y + 5, 490, 32), StringAlignment.Near, StringAlignment.Near, true);
+            using (var f = Dessin.Gros(22)) Dessin.Ecrire(g, version.Titre.ToUpperInvariant() + (version.Action == Action12.Aucune && !version.Titre.EndsWith("did not start") && jeu.Inscriptible && (r.CorrectifMemoire || r.CorrectifEcranNoir || r.CurseurNet) ? " + UNOFFICIAL PATCH" : ""), f, Dessin.Noir, new RectangleF(q.X + 34, q.Y + 5, 490, 32), StringAlignment.Near, StringAlignment.Near, true);
             bool etroit = !jeu.Inscriptible || version.Action != Action12.Aucune || version.Choix.Count > 1;
             string t = jeu.Inscriptible ? version.Conseil : "Windows blocks saving in Program Files. One click copies the game to " + Jeu.Destination(Path.GetPathRoot(Environment.SystemDirectory)) + " and you can play.";
             using (var f = Dessin.Texte(13.5f)) Dessin.Ecrire(g, t, f, Color.FromArgb(24, 26, 30), new RectangleF(q.X + 18, q.Y + 34, etroit ? (jeu.Inscriptible && version.Action == Action12.Aucune ? 330 : 306) : 500, 56));
@@ -337,6 +337,7 @@ namespace GladiatorsPlus
         {
             using (var i = new Installation(false))
             {
+                if (jeu.Inscriptible) Cd.RemettreNumero(jeu.Reserve);   // retient le numero du jeu en place avant qu'une autre edition apporte le sien
                 if (i.ShowDialog(this) != DialogResult.OK) return;
                 jeu = new Jeu(i.Dossier); Jeu.Retenir(jeu.Dossier); r.Enregistrer(jeu.FichierReglages); r = Reglages.Charger(jeu.FichierReglages);
             }
@@ -365,6 +366,7 @@ namespace GladiatorsPlus
             {
                 r.Enregistrer(jeu.FichierReglages);
                 jeu.Preparer(r, t => SurFenetre(() => Dire(t, Dessin.Clair)));
+                Cd.RemettreNumero(jeu.Reserve);
                 Cd.Presenter(jeu.Reserve);
                 SurFenetre(() => Dire("Starting the game… It can take up to 30 seconds.", Dessin.Clair));
                 p = jeu.Lancer(r);

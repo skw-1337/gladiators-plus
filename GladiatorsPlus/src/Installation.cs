@@ -16,17 +16,35 @@ namespace GladiatorsPlus
     static class Cd
     {
         const string Cle = @"Software\Eugen Systems\The Gladiators";
-        static readonly string[] Extensions = { ".iso", ".ccd", ".cue", ".img", ".bin" };
+        static readonly string[] Extensions = { ".iso", ".ccd", ".cue", ".img", ".bin", ".mds", ".mdf" };
 
         public static bool NumeroEnregistre() { using (var k = Registry.CurrentUser.OpenSubKey(Cle)) return k != null && !string.IsNullOrEmpty(k.GetValue("RegNumber") as string); }
-        static void Enregistrer(string numero) { using (var k = Registry.CurrentUser.CreateSubKey(Cle)) k.SetValue("RegNumber", numero.Trim().ToUpperInvariant()); }
+        static string Actuel { get { using (var k = Registry.CurrentUser.OpenSubKey(Cle)) return k == null ? null : k.GetValue("RegNumber") as string; } }
+        static string Texte(string f) { return File.Exists(f) ? File.ReadAllText(f).Trim() : null; }
+        static string Applique { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"GladiatorsPlus\numero.txt"); } }
+
+        /// <summary>Toutes les editions lisent leur numero au meme endroit du registre : chaque dossier de jeu garde donc le sien, remis avant de jouer.
+        /// Si le joueur a change le registre lui-meme depuis, c'est son nouveau numero qui est garde.</summary>
+        public static void RemettreNumero(string reserve)
+        {
+            string f = Path.Combine(reserve, "numero.txt"), actuel = Actuel;
+            string n = Retenu(Texte(f), actuel, Texte(Applique)); if (string.IsNullOrEmpty(n)) return;
+            if (n != Texte(f)) File.WriteAllText(f, n);
+            if (n != actuel) { using (var k = Registry.CurrentUser.CreateSubKey(Cle)) k.SetValue("RegNumber", n); Journal.Note("Serial number of this game put back in the registry"); }
+            Directory.CreateDirectory(Path.GetDirectoryName(Applique)); File.WriteAllText(Applique, n);
+        }
+        public static string Retenu(string duJeu, string registre, string applique)
+        {
+            bool change = !string.IsNullOrEmpty(registre) && applique != null && registre != applique;
+            return string.IsNullOrEmpty(duJeu) || change ? registre : duJeu;
+        }
 
         static IEnumerable<string> Lecteurs() { return DriveInfo.GetDrives().Where(d => { try { return d.DriveType == DriveType.CDRom && d.IsReady; } catch { return false; } }).Select(d => d.Name); }
 
         /// <summary>Lecteur qui contient le CD 1, ou null.</summary>
         public static string LecteurCd1() { return Lecteurs().FirstOrDefault(l => EstCd1(l)); }
 
-        public static bool EstCd1(string source) { try { using (var d = new Disque(source)) return d.Programme() != null && d.Donnees() != null; } catch { return false; } }
+        public static bool EstCd1(string source) { try { using (var d = new Disque(source)) { var p = d.Programme(); return p != null && (d.Donnees() != null || new Table(p).Interne > 0); } } catch { return false; } }
 
         /// <summary>CD 2 range a cote du CD 1 : meme chemin, aux chiffres pres.</summary>
         public static string Deuxieme(string cd1)
@@ -34,6 +52,7 @@ namespace GladiatorsPlus
             try
             {
                 if (Directory.Exists(cd1)) return Lecteurs().FirstOrDefault(l => l != cd1 && Suite(l));
+                cd1 = Path.GetFullPath(cd1);
                 Func<string, string> forme = s => Regex.Replace(s, @"\d", "#");
                 string dossier = Path.GetDirectoryName(cd1), parent = Path.GetDirectoryName(dossier), aieul = parent == null ? null : Path.GetDirectoryName(parent);
                 var dossiers = new List<string> { dossier };
@@ -47,14 +66,17 @@ namespace GladiatorsPlus
         static bool Suite(string source) { try { using (var d = new Disque(source)) return d.Donnees() != null && d.Programme() == null; } catch { return false; } }
 
         /// <summary>Installe le jeu dans un dossier vide ou absent. cd2 vaut null pour une edition sur un seul CD.</summary>
-        public static void Installer(string cd1, string cd2, string cible, string numero, Action<int> avance)
+        public static void Installer(string cd1, string cd2, string cible, string numero, Action<int> avance, bool exiger = false)
         {
             cible = Path.GetFullPath(cible).TrimEnd('\\'); string temp = cible + ".gladiators-plus-install";
             if (Directory.Exists(cible) && Directory.EnumerateFileSystemEntries(cible).Any()) throw new InvalidOperationException("\"" + cible + "\" already exists and is not empty.");
             using (var a = new Disque(cd1)) using (var b = cd2 == null ? null : new Disque(cd2))
             {
-                var prog = a.Programme(); if (prog == null || a.Donnees() == null) throw new InvalidOperationException("This is not disc 1 of The Gladiators.");
-                var t = new Table(prog); int n = t.Fichiers.Max(e => e.Dernier);
+                var prog = a.Programme(); if (prog == null) throw new InvalidOperationException("This is not disc 1 of The Gladiators.");
+                var t = new Table(prog); var un = t.Interne > 0 ? prog : a.Donnees(); if (un == null) throw new InvalidOperationException("This is not disc 1 of The Gladiators.");
+                if (string.IsNullOrWhiteSpace(numero)) numero = t.Numero ?? Actuel;
+                if (exiger && string.IsNullOrWhiteSpace(numero)) throw new InvalidOperationException("Type the serial number printed on your box.");
+                int n = t.Fichiers.Max(e => e.Dernier);
                 if (n > 2) throw new NotSupportedException("This edition has more than two discs. Install it with its own installer.");
                 if (n == 2 && (b == null || b.Donnees() == null)) throw new InvalidOperationException("Choose disc 2 as well.");
                 if (new DriveInfo(Path.GetPathRoot(cible)).AvailableFreeSpace < t.Fichiers.Sum(e => e.Taille) + (64L << 20)) throw new InvalidOperationException("Not enough free space on this drive.");
@@ -63,21 +85,21 @@ namespace GladiatorsPlus
                 catch (UnauthorizedAccessException) { throw new InvalidOperationException("Windows does not allow writing in \"" + Path.GetDirectoryName(cible) + "\". Choose another place, for example C:\\Games."); }
                 try
                 {
-                    t.Extraire(n == 2 ? new[] { a.Donnees(), b.Donnees() } : new[] { a.Donnees() }, temp, avance);
+                    t.Extraire(n == 2 ? new[] { un, b.Donnees() } : new[] { un }, temp, avance);
                     Directory.CreateDirectory(Path.Combine(temp, "_GladiatorsPlus"));
                     File.WriteAllText(Path.Combine(temp, @"_GladiatorsPlus\disque.txt"), n == 2 ? cd2 : cd1);
+                    if (exiger) File.WriteAllText(Path.Combine(temp, @"_GladiatorsPlus\numero.txt"), numero.Trim().ToUpperInvariant());
                     if (Directory.Exists(cible)) Directory.Delete(cible);   // vide, verifie plus haut
                     Directory.Move(temp, cible);
                 }
                 catch { try { Directory.Delete(temp, true); } catch { } throw; }
             }
-            if (!string.IsNullOrWhiteSpace(numero)) Enregistrer(numero);
         }
 
         /// <summary>Le jeu demande son dernier CD. S'il manque et que le jeu a ete installe depuis une image .iso, Windows sait la monter.</summary>
         public static void Presenter(string reserve)
         {
-            if (Lecteurs().Any(l => { try { return Directory.GetFiles(l, "TheGladiators*").Length > 0; } catch { return false; } })) return;
+            if (Lecteurs().Any(l => { try { return Directory.GetFiles(l, "TheGladiators*.zog").Length > 0; } catch { return false; } })) return;
             string f = Path.Combine(reserve, "disque.txt"), image = File.Exists(f) ? File.ReadAllText(f).Trim() : null;
             if (image == null || !image.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) || !File.Exists(image)) { Journal.Note("Game disc not found in a drive: insert or mount the last CD if the game asks for it"); return; }
             var i = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"Mount-DiskImage -ImagePath '" + image.Replace("'", "''") + "' | Out-Null\"") { UseShellExecute = false, CreateNoWindow = true };
@@ -120,12 +142,12 @@ namespace GladiatorsPlus
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             ClientSize = new Size((int)(720 * k), (int)(470 * k));
             Texte("INSTALL FROM CD", 24, 14, 660, 34, true, 26, Dessin.Cyan);
-            Texte("From the discs or their images (.iso, .ccd, .cue, .img, .bin). The game files are copied and checked; nothing from the disc is run.", 26, 50, 660, 38, false, 13.5f, Dessin.Clair);
+            Texte("From the discs or their images (.iso, .ccd, .cue, .img, .bin, .mds). The game files are copied and checked; nothing from the disc is run.", 26, 50, 660, 38, false, 13.5f, Dessin.Clair);
             cd1 = Champ("Disc 1", 96); Bouton("BROWSE", 572, 110, 128, () => Parcourir(cd1));
             cd2 = Champ("Disc 2 (leave empty if your edition has one disc)", 156); Bouton("BROWSE", 572, 170, 128, () => Parcourir(cd2));
             ou = Champ("Install in", 216); Bouton("CHANGE", 572, 230, 128, ChoisirDossier);
             numero = Champ(Cd.NumeroEnregistre() ? "Serial number: one is saved on this PC. Leave empty to keep it" : "Serial number, as printed on your box", 276);
-            Texte("The game checks this number itself when it starts. Each edition may only accept its own numbers.", 26, 330, 660, 20, false, 12.5f, Dessin.Gris);
+            Texte("The game checks this number when it starts. The Russian disc has its own: leave this empty.", 26, 330, 660, 20, false, 12.5f, Dessin.Gris);
             etat = Texte("", 26, 352, 660, 40, false, 14, Dessin.Clair);
             Bouton("INSTALL", 24, 400, 200, Installer);
             if (aucunJeu) Bouton("IT IS ALREADY INSTALLED", 236, 400, 260, Montrer);
@@ -155,7 +177,7 @@ namespace GladiatorsPlus
 
         void Parcourir(TextBox b)
         {
-            using (var d = new OpenFileDialog { Title = b == cd1 ? "Disc 1 of The Gladiators" : "Disc 2 of The Gladiators", Filter = "CD images|*.iso;*.ccd;*.cue;*.img;*.bin|All files|*.*" })
+            using (var d = new OpenFileDialog { Title = b == cd1 ? "Disc 1 of The Gladiators" : "Disc 2 of The Gladiators", Filter = "CD images|*.iso;*.ccd;*.cue;*.img;*.bin;*.mds;*.mdf|All files|*.*" })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 b.Text = d.FileName;
@@ -184,12 +206,11 @@ namespace GladiatorsPlus
         {
             string a = cd1.Text.Trim().Trim('"'), b = cd2.Text.Trim().Trim('"'), c = ou.Text.Trim(), n = numero.Text.Trim();
             if (a == "") { Dire("Choose disc 1 first.", Dessin.Or); return; }
-            if (n == "" && !Cd.NumeroEnregistre()) { Dire("Type the serial number printed on your box.", Dessin.Or); numero.Focus(); return; }
             occupe = true; foreach (var x in actifs) x.Enabled = false; Dire("Reading the disc…", Dessin.Clair);
             new Thread(() =>
             {
                 Thread.CurrentThread.CurrentUICulture = Programme.Anglais; Exception err = null; int der = -1;
-                try { Cd.Installer(a, b == "" ? null : b, c, n, p => { if (p != der) { der = p; BeginInvoke((Action)(() => Dire("Installing: " + p + " %", Dessin.Clair))); } }); } catch (Exception x) { err = x; }
+                try { Cd.Installer(a, b == "" ? null : b, c, n, p => { if (p != der) { der = p; BeginInvoke((Action)(() => Dire("Installing: " + p + " %", Dessin.Clair))); } }, true); } catch (Exception x) { err = x; }
                 BeginInvoke((Action)(() =>
                 {
                     occupe = false; foreach (var x in actifs) x.Enabled = true;

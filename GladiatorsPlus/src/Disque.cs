@@ -1,5 +1,6 @@
 // Gladiators Plus - installation depuis les CD ou leurs images, sans l'installateur d'origine.
-// Le CD contient un Inno Setup 3.0 : TheGladiators.exe (table des fichiers) et TheGladiators-N.bin (donnees, un par CD).
+// Le CD contient un Inno Setup 2.0 ou 3.0 : un exe (table des fichiers) et TheGladiators-N.bin (donnees, un par CD),
+// ou un seul gros exe qui contient aussi les donnees (edition russe).
 // On lit la table, on extrait les fichiers {app} et on verifie leur Adler-32. Rien n'est execute depuis le CD.
 using System;
 using System.Collections.Generic;
@@ -53,8 +54,8 @@ namespace GladiatorsPlus
         static string Image(string f)
         {
             string e = Path.GetExtension(f).ToLowerInvariant();
-            if (e != ".ccd" && e != ".cue") return f;
-            foreach (var x in new[] { ".img", ".bin", ".iso" }) if (File.Exists(Path.ChangeExtension(f, x))) return Path.ChangeExtension(f, x);
+            if (e != ".ccd" && e != ".cue" && e != ".mds") return f;
+            foreach (var x in new[] { ".img", ".bin", ".mdf", ".iso" }) if (File.Exists(Path.ChangeExtension(f, x))) return Path.ChangeExtension(f, x);
             throw new FileNotFoundException("The image that goes with " + Path.GetFileName(f) + " is missing.");
         }
 
@@ -73,7 +74,7 @@ namespace GladiatorsPlus
 
         public Fiche Programme()
         {
-            return fiches.FirstOrDefault(f => f.Nom.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && f.Taille < 64 << 20 && Table.Presente(f));
+            return fiches.FirstOrDefault(f => f.Nom.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Table.Presente(f));
         }
 
         public void Dispose() { if (image != null) image.Dispose(); }
@@ -117,15 +118,34 @@ namespace GladiatorsPlus
         public readonly List<Entree> Fichiers = new List<Entree>();
         static readonly byte[] Marque = Encoding.ASCII.GetBytes("Inno Setup Setup Data (");
 
-        static int Trouver(byte[] b, byte[] m) { for (int i = b.Length - m.Length; i >= 0; i--) { int j = 0; while (j < m.Length && b[i + j] == m[j]) j++; if (j == m.Length) return i; } return -1; }
-        static byte[] Tout(Disque.Fiche f) { var b = new byte[f.Taille]; using (var s = f.Ouvrir()) Disque.Lire(s, b, 0, b.Length); return b; }
-        public static bool Presente(Disque.Fiche f) { return Trouver(Tout(f), Marque) >= 0; }
+        /// <summary>Place des donnees dans l'exe, ou 0 si elles sont dans des fichiers .bin.</summary>
+        public readonly long Interne;
+        /// <summary>Numero que l'installateur de cette edition enregistre lui-meme pour tous ses joueurs (edition russe), ou null.</summary>
+        public readonly string Numero;
+
+        /// <summary>Partie de l'exe qui contient la table : reperee par "Inno" + adresse en 0x30, puis par le tableau d'adresses.</summary>
+        static byte[] Lire(Disque.Fiche f, out long interne)
+        {
+            interne = 0; if (f.Taille < 256) return null;
+            using (var s = f.Ouvrir())
+            {
+                var t = new byte[12]; s.Position = 0x30; Disque.Lire(s, t, 0, 12);
+                long a = BitConverter.ToUInt32(t, 4); if (Encoding.ASCII.GetString(t, 0, 4) != "Inno" || (uint)a != ~BitConverter.ToUInt32(t, 8) || a + 44 > f.Taille) return null;
+                t = new byte[44]; s.Position = a; Disque.Lire(s, t, 0, 44);
+                long d = BitConverter.ToUInt32(t, 36); interne = BitConverter.ToUInt32(t, 40);
+                if (d >= a || a - d > 16 << 20) return null;
+                var x = new byte[a - d]; s.Position = d; Disque.Lire(s, x, 0, x.Length);
+                return x.Length > 64 && x.Take(Marque.Length).SequenceEqual(Marque) ? x : null;
+            }
+        }
+        public static bool Presente(Disque.Fiche f) { long i; return Lire(f, out i) != null; }
 
         public Table(Disque.Fiche f)
         {
-            var x = Tout(f); int p = Trouver(x, Marque);
+            long interne; var x = Lire(f, out interne); Interne = interne; int p = 0;
+            if (x == null) throw new InvalidDataException("No installer was found on this disc.");
             string v = Encoding.ASCII.GetString(x, p, 64).TrimEnd('\0');
-            if (!v.Contains("(3.0.")) throw new NotSupportedException("This disc uses an installer the launcher does not know yet (" + v + "). Install the game with the disc's own installer.");
+            if (!v.Contains("(3.0.") && !v.Contains("(2.0.")) throw new NotSupportedException("This disc uses an installer the launcher does not know yet (" + v + "). Install the game with the disc's own installer.");
             p += 64; byte[] a = Bloc(x, ref p), l = Bloc(x, ref p);
             const int R = 41; if (l.Length % R != 0) throw new InvalidDataException("Unexpected file table on this disc.");
             // entree : ..., destination, police, composants, taches, verification..., puis 40 octets fixes dont le rang des donnees a la fin
@@ -143,16 +163,30 @@ namespace GladiatorsPlus
                 };
                 try { e.Date = DateTime.FromFileTime(BitConverter.ToInt64(l, o + 24)); } catch (ArgumentOutOfRangeException) { }
                 if (e.Nom.Split('\\').Any(s => s == ".." || s == "" || s.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)) throw new InvalidDataException("Unsafe file name on this disc.");
-                Fichiers.Add(e);
+                // les raccourcis, plus loin dans la table, citent aussi des fichiers {app} : le premier est le bon
+                if (!Fichiers.Any(y => y.Nom.Equals(e.Nom, StringComparison.OrdinalIgnoreCase))) Fichiers.Add(e);
             }
+            Numero = Suivant(a, "RegNumber", @"Software\Eugen Systems\The Gladiators");
             if (!Fichiers.Any(e => e.Nom.Equals(Jeu.NomExe, StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException("The Gladiators was not found on this disc.");
         }
 
-        /// <summary>Rang des donnees apres la destination : 4 textes (vides en general), versions de Windows (00 00 00 04 00 00 00 04 ...), puis le rang.</summary>
+        /// <summary>Texte qui suit "cle" puis "nom" dans la table (entree de registre), ou null.</summary>
+        static string Suivant(byte[] a, string nom, string cle)
+        {
+            Func<string, byte[]> t = s => BitConverter.GetBytes(s.Length).Concat(Encoding.ASCII.GetBytes(s)).ToArray(); var m = t(cle).Concat(t(nom)).ToArray();
+            for (int i = 0; i + m.Length + 4 < a.Length; i++)
+            {
+                int j = 0; while (j < m.Length && a[i + j] == m[j]) j++; if (j < m.Length) continue;
+                int n = BitConverter.ToInt32(a, i + j); if (n > 0 && n < 100 && i + j + 4 + n <= a.Length) return Encoding.ASCII.GetString(a, i + j + 4, n);
+            }
+            return null;
+        }
+
+        /// <summary>Rang des donnees apres la destination : 3 ou 4 textes selon la version (vides en general), versions de Windows (00 00 00 04 00 00 00 04 ...), puis le rang.</summary>
         static int Rang(byte[] a, int q)
         {
-            for (int t = 0; t < 4; t++) { if (q + 4 > a.Length) return -1; int n = BitConverter.ToInt32(a, q); if (n < 0 || n > 200) return -1; q += 4 + n; }
-            for (int d = 0; d < 8; d++)
+            for (int t = 0; t < 3; t++) { if (q + 4 > a.Length) return -1; int n = BitConverter.ToInt32(a, q); if (n < 0 || n > 200) return -1; q += 4 + n; }
+            for (int d = 0; d < 12; d++)
                 if (q + d + 24 <= a.Length && a[q + d] == 4 && a[q + d + 4] == 4) return BitConverter.ToInt32(a, q + d + DecalageRang);
             return -1;
         }
@@ -183,7 +217,7 @@ namespace GladiatorsPlus
             {
                 if (e.Dernier > parties.Length) throw new InvalidOperationException("Disc " + e.Dernier + " is missing.");
                 string f = Path.Combine(cible, e.Nom); Directory.CreateDirectory(Path.GetDirectoryName(f));
-                using (var s = new Suite(parties, e.Premier - 1, e.Debut)) using (var w = File.Create(f))
+                using (var s = new Suite(parties, e.Premier - 1, Interne + e.Debut)) using (var w = File.Create(f))
                 {
                     var h = new byte[6]; Disque.Lire(s, h, 0, 6);
                     if (h[0] != 'z' || h[1] != 'l' || h[2] != 'b' || h[3] != 0x1a) throw new InvalidDataException("The discs do not match each other, or the image is damaged.");

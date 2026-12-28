@@ -18,7 +18,7 @@ For any other exe, the version is read from the title of the start window (`The 
 `043424e5dd6b57b59c5ad2b8236d8796a05b8951ac00c8a8b00fce45bf717adc`) checks the installed serial number at startup. When it
 refuses the number, it frees its main object without leaving cleanly, which shows as an access violation at `0040360A`
 instead of a message. A number accepted by 1.1 can be refused by 1.2. This is a licence check, so Gladiators Plus leaves it
-alone. 1.2 has not been seen running yet. The patch also adds `DataZPatch003.dat`, which makes the 1.1 exe crash: remove it
+alone. The French 1.2 has not been seen running yet; the Russian 1.2 has. The patch also adds `DataZPatch003.dat`, which makes the 1.1 exe crash: remove it
 when going back.
 
 **Changing version.** A version is an exe plus its set of `DataZPatch*.dat` files (one too many crashes an older exe). When the
@@ -38,6 +38,16 @@ version, flags. `TheGladiators-N.bin` starts with a 12-byte header (`idska32`); 
 stream that can go on to the next disc. Raw images have 2352-byte sectors, with the data at 16 (mode 1) or 24 (mode 2).
 All seven files of each edition were compared with a normal installation: identical.
 The installer's serial number test is not reproduced; the game does its own at each start.
+
+The Japanese discs (Natsume, October 2003) use the same format. The Russian CD (Russobit-M, August 2003) uses Inno Setup 2.0.17 in a
+single exe that also holds the data; its installer writes a serial number of its own to the registry, read here from the same entry.
+The setup data is found through `Inno` + address at 0x30 of the exe, then the `rDlPtS02` address table.
+`_GladiatorsPlus\numero.txt` keeps the number of each game folder; it is put back in the registry before a start. A number changed by
+hand in the registry since the last start is kept instead. No number is written to the log.
+
+The Russian exe is not packed and shows `TfmDelphiStartWindow_Unicode`, with the same drawn buttons as the English window.
+The Japanese exe is packed. With a number it does not accept, it stops with an access violation at a changing address; without any
+number, it closes with code 0.
 
 ## d3drm.dll (`tiers/d3drm`)
 
