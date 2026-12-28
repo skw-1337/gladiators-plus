@@ -1,8 +1,23 @@
 # Gladiators Plus
 
-A launcher for **The Gladiators: Galactic Circus Games** (Eugen Systems / Arxel Tribe, 2002) on Windows 10/11,
-in the family of [Nocturne Plus](https://github.com/skw-1337/nocturne-plus) and
-[Devil Inside Plus](https://github.com/skw-1337/devil-inside-plus). One menu: click a mode and the game starts.
+[![Download](https://img.shields.io/github/v/release/skw-1337/gladiators-plus?label=download&color=00b8c4)](https://github.com/skw-1337/gladiators-plus/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/skw-1337/gladiators-plus/total?color=555)](https://github.com/skw-1337/gladiators-plus/releases)
+[![CI](https://github.com/skw-1337/gladiators-plus/actions/workflows/ci.yml/badge.svg)](https://github.com/skw-1337/gladiators-plus/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE)
+
+**Play The Gladiators: Galactic Circus Games (2002) on Windows 10 and 11.** A free launcher and unofficial patch for the
+real-time strategy game by Eugen Systems and Arxel Tribe: it fixes the crashes at start and the black screen, adds borderless
+full screen, and installs the game from its original CDs.
+
+**[Download GladiatorsPlus.exe](https://github.com/skw-1337/gladiators-plus/releases/latest)** (one file, nothing to install). You need your own copy of the game.
+
+![The Gladiators launcher: single player, local network, Internet, fixes and display settings](docs/gladiators-plus.png)
+
+**Français** : lanceur et patch non officiel pour jouer à The Gladiators sur Windows 10 et 11. Versions 1.0 et 1.1 testées.<br>
+**Русский** : лаунчер и неофициальный патч для игры «Гладиаторы» (The Gladiators, Руссобит-М, 2003) на Windows 10 и 11. Русская версия 1.2 запускается.<br>
+**日本語** : The Gladiators（2003年、ナツメ）を Windows 10 / 11 で動かすための非公式ランチャーです。日本語版は CD からインストールできますが、起動は未確認です。
+
+[What it fixes](#what-it-fixes) · [Install](#install) · [Install from CD](#install-from-cd) · [Which case are you in?](#which-case-are-you-in) · [Languages](#languages) · [Report a problem](https://github.com/skw-1337/gladiators-plus/issues)
 
 ## What it fixes
 
@@ -23,6 +38,8 @@ No original game file is changed, unless you change version, which can be undone
 The random crash, black screen and cursor fixes form an unofficial patch for 1.0, 1.1 and 1.2 alike. The **FIXES** page turns each one
 on or off; they work in memory, so no original file changes. It is not the official 1.2: that patch only adds multiplayer
 features (return to the menu, passwords, co-op maps...), and none of them are included here. The fixes have been seen working in 1.0, 1.1 and the Russian 1.2.
+
+![Unofficial patch page: each fix can be turned on or off](docs/fixes.png)
 
 ### You can always go back
 
@@ -100,6 +117,11 @@ Reports are welcome, with the content of *FILES AND LOG*. Changing version does 
 
 `GladiatorsPlus\compiler.bat` uses the C# compiler that comes with Windows. `GladiatorsPlus\tester.bat` runs the tests,
 without any game file. Technical notes: [`GladiatorsPlus/TECHNICAL.md`](GladiatorsPlus/TECHNICAL.md).
+
+## See also
+
+Other old games made playable again: [Nocturne Plus](https://github.com/skw-1337/nocturne-plus) (Terminal Reality, 1999) and
+[Devil Inside Plus](https://github.com/skw-1337/devil-inside-plus) (2000).
 
 ## Credits and license
 
