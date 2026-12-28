@@ -33,7 +33,7 @@ that your current version is saved.
 
 ## Install
 
-1. Install the game (your own copy).
+1. Install the game (your own copy). If its installer does not work, use **INSTALL FROM CD** in the launcher: see below.
 2. Run `GladiatorsPlus.exe` (**never as administrator**). If the game is in `Program Files`, press **COPY THE GAME**: one click,
    it goes to `C:\Jeux` or `C:\Games`.
 3. Optional: patch the *copy*. Open the launcher first, so that the current version is saved. Then in the patch installer, choose the folder shown at the bottom of the launcher.
@@ -47,13 +47,25 @@ from its author's official release and checked against a pinned SHA-256.
 
 `GladiatorsPlus.exe /jouer` starts the last mode directly.
 
+### Install from CD
+
+**INSTALL FROM CD** copies the game from your discs or their images (`.iso`, `.ccd`, `.cue`, `.img`, `.bin`), without running
+the original installer. Choose disc 1; disc 2 is found when it is stored next to it. Every file is checked against the disc's
+own checksums. The window also opens by itself when no game is found.
+
+- Type the serial number **printed on your box**. The launcher only stores it where the game reads it: the game does the check.
+  No number is supplied, and one accepted by an edition can be refused by another.
+- The game still asks for its last CD. If you installed from an `.iso`, the launcher mounts it when you play. Other image
+  formats need a virtual drive program.
+- Tested with the French and English discs (Inno Setup 3.0). For any other installer, the launcher says so and copies nothing.
+
 ## Which case are you in?
 
 The launcher recognises each case and shows what to do on its first page.
 
 | Your game | What the launcher shows | What to do |
 |---|---|---|
-| Not found | A folder window | Choose the folder that contains `The Gladiators.exe`. |
+| Not found | The *Install from CD* window | Install it, or press **IT IS ALREADY INSTALLED** and choose its folder. |
 | The wrong copy was found, or the game was moved | Another path at the bottom | *FILES AND LOG > CHANGE FOLDER*. |
 | In `Program Files` | "Windows blocks saving..." | **COPY THE GAME**, then patch the copy. |
 | 1.0 | "Version 1.0.0 + unofficial patch" | Play. The 1.1 Multiplayer patch, if it exists in your language, is optional. |

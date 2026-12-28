@@ -35,6 +35,63 @@ namespace GladiatorsPlus
             return Jeu.Juger(new Indices { Version = v, Solo = solo, Multi = multi, Donnees12 = donnees12, AncienIdentique = identique, Secours = secours, Marche = marche });
         }
 
+        static byte[] Octets(params object[] v)
+        {
+            var m = new MemoryStream(); var w = new BinaryWriter(m);
+            foreach (var x in v) { if (x is int) w.Write((int)x); else if (x is uint) w.Write((uint)x); else if (x is byte) w.Write((byte)x); else if (x is long) w.Write((long)x); else if (x is byte[]) w.Write((byte[])x); else w.Write(System.Text.Encoding.ASCII.GetBytes((string)x)); }
+            return m.ToArray();
+        }
+
+        static byte[] BlocInno(byte[] b) { var t = Octets(-1, b.Length); var m = Octets(Crc32.De(t, 0, 8), t); for (int i = 0; i < b.Length; i += 4096) { var c = b.Skip(i).Take(4096).ToArray(); m = Octets(m, Crc32.De(c, 0, c.Length), c); } return m; }
+
+        /// <summary>Image ISO 9660 minimale ; brute = secteurs de 2352 octets (mode 2), comme les .img de CloneCD.</summary>
+        static void Iso(string f, bool brute, params object[] fichiers)
+        {
+            var secteurs = new List<byte[]>(); for (int i = 0; i < 20; i++) secteurs.Add(new byte[2048]);
+            var rep = Octets(new byte[] { 34, 0 }, 19, 0, 2048, 0, new byte[7], (byte)2, new byte[6], (byte)1, (byte)0); int p = 0;
+            rep.CopyTo(secteurs[19], p); p += 34;
+            for (int i = 0; i < fichiers.Length; i += 2)
+            {
+                var nom = System.Text.Encoding.ASCII.GetBytes((string)fichiers[i] + ";1"); var d = (byte[])fichiers[i + 1]; var e = new byte[(34 + nom.Length) / 2 * 2];
+                e[0] = (byte)e.Length; BitConverter.GetBytes(secteurs.Count).CopyTo(e, 2); BitConverter.GetBytes(d.Length).CopyTo(e, 10); e[32] = (byte)nom.Length; nom.CopyTo(e, 33); e.CopyTo(secteurs[19], p); p += e.Length;
+                for (int k = 0; k < d.Length; k += 2048) { var c = new byte[2048]; Array.Copy(d, k, c, 0, Math.Min(2048, d.Length - k)); secteurs.Add(c); }
+            }
+            Octets((byte)1, "CD001").CopyTo(secteurs[16], 0); rep.CopyTo(secteurs[16], 156);
+            Directory.CreateDirectory(Path.GetDirectoryName(f));
+            using (var w = File.Create(f)) foreach (var x in secteurs)
+                {
+                    if (brute) { var t = new byte[24]; for (int i = 1; i < 11; i++) t[i] = 255; t[15] = 2; w.Write(t, 0, 24); }
+                    w.Write(x, 0, 2048); if (brute) w.Write(new byte[280], 0, 280);
+                }
+        }
+
+        /// <summary>Faux jeu sur deux CD, avec un fichier a cheval sur les deux.</summary>
+        static void Cds(string d)
+        {
+            var exe = System.Text.Encoding.ASCII.GetBytes("programme du jeu"); var gros = new byte[300000]; new Random(1).NextBytes(gros);
+            Func<byte[], byte[]> z = b => { var m = new MemoryStream(); using (var c = new System.IO.Compression.DeflateStream(m, System.IO.Compression.CompressionMode.Compress, true)) c.Write(b, 0, b.Length); return Octets("zlb", (byte)0x1a, (byte)0x78, (byte)0xda, m.ToArray()); };
+            byte[] z1 = z(exe), z2 = z(gros), tout = Octets(z1, z2); int coupe = z1.Length + 100000;
+            Func<string, int, byte[]> entree = (nom, rang) => Octets(nom.Length + 6, "{app}\\" + nom, new byte[16], new byte[3], (byte)4, new byte[3], (byte)4, new byte[12], rang, new byte[16]);
+            Func<int, int, int, byte[], byte[], byte[]> lieu = (a, b, debut, brut, comp) => Octets(a, b, debut, brut.Length, comp.Length - 4, Table.Adler32(1, brut, brut.Length), new DateTime(2002, 10, 2).ToFileTime(), 0, 0, (byte)2);
+            Func<bool, byte[]> inst = faux => { var g = (byte[])gros.Clone(); if (faux) g[5]++; return Octets("MZ", new byte[500], System.Text.Encoding.ASCII.GetBytes("Inno Setup Setup Data (3.0.1)".PadRight(64, '\0')), BlocInno(Octets(new byte[40], entree(Jeu.NomExe, 0), entree("Data01.dat", 1), new byte[60])), BlocInno(Octets(lieu(1, 1, 12, exe, z1), lieu(1, 2, 12 + z1.Length, g, z2)))); };
+            byte[] b1 = Octets("idska32", (byte)0x1a, 0, tout.Take(coupe).ToArray()), b2 = Octets("idska32", (byte)0x1a, 0, tout.Skip(coupe).ToArray());
+            foreach (bool brute in new[] { false, true })
+            {
+                string n = brute ? "brute" : "iso", c1 = Path.Combine(d, n, "Disk-1", "CD1", "IMAGE.img"), c2 = Path.Combine(d, n, "Disk-2", "CD2", "IMAGE.img"), cible = Path.Combine(d, "jeu " + n);
+                Iso(c1, brute, "THEGLA~1.BIN", b1, "THEGLA~1.EXE", inst(false)); Iso(c2, brute, "THEGLA~2.BIN", b2);
+                Verifier("CD (" + n + ") : CD 1 reconnu, CD 2 trouve a cote", Cd.EstCd1(c1) && !Cd.EstCd1(c2) && Cd.Deuxieme(c1) == c2);
+                if (brute) { File.WriteAllText(Path.ChangeExtension(c1, ".ccd"), "x"); c1 = Path.ChangeExtension(c1, ".ccd"); }
+                Cd.Installer(c1, c2, cible, null, x => { });
+                Verifier("CD (" + n + ") : fichiers identiques", File.ReadAllBytes(Path.Combine(cible, Jeu.NomExe)).SequenceEqual(exe) && File.ReadAllBytes(Path.Combine(cible, "Data01.dat")).SequenceEqual(gros));
+                Verifier("CD (" + n + ") : dossier occupe refuse", Refuse(() => Cd.Installer(c1, c2, cible, null, x => { })));
+                Verifier("CD (" + n + ") : CD 2 absent, le dit", Refuse(() => Cd.Installer(c1, null, cible + " 2", null, x => { })));
+            }
+            string f1 = Path.Combine(d, "faux1.iso"), f2 = Path.Combine(d, @"iso\Disk-2\CD2\IMAGE.img"); Iso(f1, false, "A.BIN", b1, "A.EXE", inst(true)); bool leve = false;
+            try { Cd.Installer(f1, f2, Path.Combine(d, "abime"), null, x => { }); } catch (InvalidDataException) { leve = true; }
+            Verifier("CD abime : refuse, rien ne reste", leve && !Directory.GetDirectories(d, "abime*").Any());
+            File.WriteAllText(Path.Combine(d, "texte.iso"), "pas un cd"); Verifier("fichier quelconque : pas un CD 1", !Cd.EstCd1(Path.Combine(d, "texte.iso")));
+        }
+
         /// <summary>1.0, 1.1 et 1.2 factices, dans une langue non repertoriee : on doit toujours pouvoir revenir.</summary>
         static void Bascule(string d)
         {
@@ -107,6 +164,7 @@ namespace GladiatorsPlus
             Verifier("fenetre anglaise : centre des boutons", Jeu.CentreDessine(1, 425) == new System.Drawing.Point(212, 288) && Jeu.CentreDessine(3, 850) == new System.Drawing.Point(425, 768));
             e = Jeu.Juger(new Indices { DisqueAnglais = true }); Verifier("disque anglais : reconnu", e.Titre.Contains("English") && e.Conseil.Contains("serial number"));
             Bascule(Path.Combine(racine, "bascule"));
+            Cds(Path.Combine(racine, "cd"));
 
             // dossier du jeu factice
             string d = Path.Combine(racine, "jeu"); Directory.CreateDirectory(Path.Combine(d, "Old"));

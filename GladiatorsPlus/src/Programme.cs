@@ -21,16 +21,10 @@ namespace GladiatorsPlus
             string dossier = Jeu.Trouver();
             if (dossier == null)
             {
-                using (var d = new FolderBrowserDialog { Description = "Where is The Gladiators installed? Choose the folder that contains \"The Gladiators.exe\".", ShowNewFolderButton = false })
+                using (var i = new Installation(true))
                 {
-                    if (d.ShowDialog() != DialogResult.OK) return;
-                    dossier = d.SelectedPath;
-                    if (!File.Exists(Path.Combine(dossier, Jeu.NomExe)))
-                    {
-                        MessageBox.Show("\"The Gladiators.exe\" is not in this folder.", "Gladiators Plus", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        return;
-                    }
-                    Jeu.Retenir(dossier);
+                    if (i.ShowDialog() != DialogResult.OK) return;
+                    dossier = i.Dossier; Jeu.Retenir(dossier);
                 }
             }
             var j = new Jeu(dossier);
@@ -41,6 +35,7 @@ namespace GladiatorsPlus
             if (ic >= 0 && ic + 1 < args.Length)
             {
                 int page = 0; if (ic + 2 < args.Length) int.TryParse(args[ic + 2], out page);
+                if (page == 5) using (var i = new Installation(false)) { i.Show(); using (var b = new System.Drawing.Bitmap(i.Width, i.Height)) { i.DrawToBitmap(b, new System.Drawing.Rectangle(0, 0, i.Width, i.Height)); b.Save(args[ic + 1]); } return; }
                 f.Capturer(args[ic + 1], page);
                 return;
             }

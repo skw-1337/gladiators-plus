@@ -29,6 +29,16 @@ from `versions\donnees`, then replaces the exe. It undoes itself if a step fails
 an interrupted one. An unlisted exe is taken for 1.2 when `DataZPatch003.dat` is there, unless it is identical to the one in `Old2`.
 The 1.0 exe sometimes takes about 20 seconds to show its first window; the cause is not known.
 
+## Install from CD (`Disque.cs`, `Installation.cs`)
+
+The French (October 2002) and English (December 2002) discs use Inno Setup 3.0.1. `TheGladiators.exe` ends with the setup data: a
+64-byte signature, then two blocks (CRC-32, compressed size, size, then 4 KB pieces with their own CRC-32; zlib). The first block
+holds the file entries, the second one 41-byte locations: first disc, last disc, offset, size, compressed size, Adler-32, date,
+version, flags. `TheGladiators-N.bin` starts with a 12-byte header (`idska32`); each file starts with `zlb\x1a` and is one zlib
+stream that can go on to the next disc. Raw images have 2352-byte sectors, with the data at 16 (mode 1) or 24 (mode 2).
+All seven files of each edition were compared with a normal installation: identical.
+The installer's serial number test is not reproduced; the game does its own at each start.
+
 ## d3drm.dll (`tiers/d3drm`)
 
 The exe loads it dynamically and calls only `D3DRMVectorNormalize` and `D3DRMVectorRotate`; without the DLL it calls

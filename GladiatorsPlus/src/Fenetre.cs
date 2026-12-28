@@ -106,7 +106,8 @@ namespace GladiatorsPlus
             Bouton(662, 408, 140, 40, "FIXES", null, true, vue == Vue.Correctifs, () => Aller(vue == Vue.Correctifs ? Vue.Accueil : Vue.Correctifs));
             Bouton(812, 408, 140, 40, "DISPLAY", null, true, vue == Vue.Reglages, () => Aller(vue == Vue.Reglages ? Vue.Accueil : Vue.Reglages));
             Bouton(662, 460, 290, 40, "FILES AND LOG", null, true, vue == Vue.Fichiers, () => Aller(vue == Vue.Fichiers ? Vue.Accueil : Vue.Fichiers));
-            Bouton(620, 512, 270, 40, "EXIT", null, true, false, Close);
+            Bouton(620, 512, 170, 40, "INSTALL FROM CD", null, !occupe, false, InstallerJeu);
+            Bouton(800, 512, 90, 40, "EXIT", null, true, false, Close);
 
             if (vue == Vue.Accueil && !jeu.Inscriptible) 
             {
@@ -331,6 +332,18 @@ namespace GladiatorsPlus
             vue = Vue.Accueil; Actualiser();
         }
 
+        /// <summary>Installe une edition depuis ses CD, a cote de celle en place, puis passe a la nouvelle.</summary>
+        void InstallerJeu()
+        {
+            using (var i = new Installation(false))
+            {
+                if (i.ShowDialog(this) != DialogResult.OK) return;
+                jeu = new Jeu(i.Dossier); Jeu.Retenir(jeu.Dossier); r.Enregistrer(jeu.FichierReglages); r = Reglages.Charger(jeu.FichierReglages);
+            }
+            Journal.Note("Installed from CD");
+            vue = Vue.Accueil; Actualiser(); Dire("Installed and checked. Keep the last CD in the drive to play.", Dessin.Cyan);
+        }
+
         void Copier(string cible)
         {
             Travail(() =>
@@ -352,6 +365,7 @@ namespace GladiatorsPlus
             {
                 r.Enregistrer(jeu.FichierReglages);
                 jeu.Preparer(r, t => SurFenetre(() => Dire(t, Dessin.Clair)));
+                Cd.Presenter(jeu.Reserve);
                 SurFenetre(() => Dire("Starting the game… It can take up to 30 seconds.", Dessin.Clair));
                 p = jeu.Lancer(r);
                 jeu.Suivre(p, r);
