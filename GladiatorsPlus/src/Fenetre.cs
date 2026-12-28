@@ -28,7 +28,8 @@ namespace GladiatorsPlus
         readonly List<Zone> zones = new List<Zone>(); readonly Option[] affichage, correctifs;
         Option[] Options { get { return vue == Vue.Reglages ? affichage : vue == Vue.Correctifs ? correctifs : new Option[0]; } }
         readonly TextBox journal = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, Visible = false, TabStop = false };
-        int survol = -1; Vue vue; bool occupe; EtatVersion version; string statut = "", pageMaj, texteMaj; Color couleur = Dessin.Gris;
+        int survol = -1; Vue vue; bool occupe; EtatVersion version; string statut = ""; Color couleur = Dessin.Gris;
+        MiseAJour.Resultat maj = new MiseAJour.Resultat { Etat = MiseAJour.Etat.Desactivee }; RectangleF zoneMaj; bool surMaj;
 
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
@@ -211,7 +212,7 @@ namespace GladiatorsPlus
             string bas = statut; Color c = couleur; int o = survol - (zones.Count - Options.Length);
             if (Options.Length > 0 && o >= 0) { bas = Options[o].Aide; c = Dessin.Clair; }
             using (var f = Dessin.Texte(14)) Dessin.Ecrire(g, bas, f, c, new RectangleF(44, 554, 540, 44), StringAlignment.Near, StringAlignment.Center);
-            using (var f = Dessin.Texte(12.5f)) Dessin.Ecrire(g, texteMaj ?? "v" + MiseAJour.VersionTexte, f, texteMaj != null ? Dessin.Cyan : Dessin.Gris, new RectangleF(620, 584, 330, 20), StringAlignment.Far);
+            Indicateur(g);
             using (var p = new Pen(Dessin.Ombre, 4)) g.DrawPolygon(p, Dessin.Plaque(new RectangleF(1, 1, L - 2, H - 2), 34));
         }
 
@@ -226,11 +227,36 @@ namespace GladiatorsPlus
             using (var f = Dessin.Texte(13.5f)) Dessin.Ecrire(g, t, f, Color.FromArgb(24, 26, 30), new RectangleF(q.X + 18, q.Y + 34, etroit ? (jeu.Inscriptible && version.Action == Action12.Aucune ? 330 : 306) : 500, 56));
         }
 
+        /// <summary>Lanceur a jour ou non : pastille (verte, orange, grise) et texte, cliquable sauf si tout est bon.</summary>
+        void Indicateur(Graphics g)
+        {
+            string t = MiseAJour.Annonce(maj); bool dispo = maj.Etat == MiseAJour.Etat.Disponible;
+            var pastille = dispo ? Dessin.Or : maj.Etat == MiseAJour.Etat.AJour ? Color.FromArgb(70, 210, 110) : Dessin.Gris;
+            using (var f = Dessin.Texte(12.5f))
+            {
+                float w = g.MeasureString(t, f).Width; zoneMaj = new RectangleF(948 - w - 14, 582, w + 14, 22);
+                Dessin.Ecrire(g, t, f, dispo ? Dessin.Or : surMaj ? Dessin.Clair : Dessin.Gris, new RectangleF(948 - w - 4, 584, w + 4, 20), StringAlignment.Far);
+            }
+            using (var b = new SolidBrush(pastille)) g.FillEllipse(b, zoneMaj.X - 2, zoneMaj.Y + 7, 9, 9);
+        }
+        bool MajCliquable { get { return maj.Etat != MiseAJour.Etat.Verification && maj.Etat != MiseAJour.Etat.AJour; } }
+
+        void VerifierMaj()
+        {
+            maj = new MiseAJour.Resultat { Etat = MiseAJour.Etat.Verification }; Invalidate();
+            MiseAJour.Verifier(null, m => { if (IsDisposed) return; maj = m; Journal.Note("Updates: {0}{1}", MiseAJour.Annonce(m).Replace(" - click to retry", "").Replace(" - click to open the page", ""), m.Etat == MiseAJour.Etat.Impossible ? " [" + m.Detail + "]" : ""); Invalidate(); });
+        }
+
         // ------------------------------------------------------------------ souris et clavier
 
         int Sous(Point p) { var q = new PointF(p.X / k, p.Y / k); return zones.FindIndex(z => z.R.Contains(q)); }
         void Survoler(int i) { if (i == survol) return; survol = i; Cursor = i >= 0 && zones[i].Active ? Cursors.Hand : Cursors.Default; Invalidate(); }
-        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Survoler(Sous(e.Location)); }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e); int i = Sous(e.Location); Survoler(i);
+            bool s = i < 0 && MajCliquable && zoneMaj.Contains(e.X / k, e.Y / k);
+            if (s != surMaj) { surMaj = s; if (i < 0) Cursor = s ? Cursors.Hand : Cursors.Default; Invalidate(); }
+        }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Survoler(-1); }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -243,7 +269,7 @@ namespace GladiatorsPlus
                 bool gauche = z.Retour != null && e.X / k < z.R.X + 370 && e.X / k > z.R.X + 220;
                 if (e.Button == MouseButtons.Right || gauche) { if (z.Retour != null) z.Retour(); } else if (e.Button == MouseButtons.Left) z.Clic();
             }
-            else if (pageMaj != null && e.Y / k > 580 && e.X / k > 620) Process.Start(pageMaj);
+            else if (MajCliquable && zoneMaj.Contains(e.X / k, e.Y / k)) { if (maj.Etat == MiseAJour.Etat.Disponible) Process.Start(maj.Page); else VerifierMaj(); }
             else if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }   // deplace la fenetre
         }
 
@@ -288,11 +314,7 @@ namespace GladiatorsPlus
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            if (r.VerifierMaj) MiseAJour.Verifier(null, m =>
-            {
-                if (IsDisposed || m.Etat != MiseAJour.Etat.Disponible) return;
-                pageMaj = m.Page; texteMaj = "Version " + m.Derniere + " available: open the page"; Invalidate();
-            });
+            if (r.VerifierMaj) VerifierMaj();
             if (direct && jeu.Inscriptible) Jouer(r.Mode);
         }
 

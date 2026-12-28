@@ -181,6 +181,9 @@ namespace GladiatorsPlus
             e = Jeu.Juger(new Indices { DisqueAnglais = true }); Verifier("disque anglais : reconnu", e.Titre.Contains("English") && e.Conseil.Contains("serial number"));
             e = J("1.2.0", secours: "1.1.0"); Jeu.Edition(e, Jeu.ShaRusse, 0); Verifier("russe : bon, pas de retour propose", e.Niveau == Niveau.Bon && e.Action == Action12.Aucune && e.Titre.Contains("Russian"));
             e = J(null, marche: -1); Jeu.Edition(e, Jeu.ShaJaponais, -1); Verifier("japonais refuse : dit quel numero", e.Conseil.Contains("Japanese number") && e.Titre.Contains("did not start"));
+            Verifier("maj : plus recente", MiseAJour.Comparer(new Version("0.10.0"), new Version("0.9.0.0")) == MiseAJour.Etat.Disponible);
+            Verifier("maj : identique ou plus ancienne", MiseAJour.Comparer(new Version("0.8"), new Version("0.8.0.0")) == MiseAJour.Etat.AJour && MiseAJour.Comparer(new Version("0.7.0"), new Version("0.8.0.0")) == MiseAJour.Etat.AJour);
+            Verifier("maj : a jour seulement si GitHub a repondu", Enum.GetValues(typeof(MiseAJour.Etat)).Cast<MiseAJour.Etat>().All(x => MiseAJour.Annonce(new MiseAJour.Resultat { Etat = x }).EndsWith("up to date") == (x == MiseAJour.Etat.AJour)));
             Bascule(Path.Combine(racine, "bascule"));
             Cds(Path.Combine(racine, "cd"));
 

@@ -103,3 +103,9 @@ been tried on a running game.
 
 If the game shows an access violation at `0040360A` before its start window, the launcher closes it and explains that the serial
 number was probably refused. The check itself is not touched.
+
+## Update indicator (`MiseAJour.cs`)
+
+Bottom right of the window: green dot when GitHub answered and no newer release exists, orange when there is one (a click opens its
+page), grey while checking, offline, turned off, or when no release has been published. "Up to date" is never shown without an answer
+from GitHub. The launcher downloads nothing by itself. Automatic check: DISPLAY > UPDATES.
