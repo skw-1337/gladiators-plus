@@ -19,13 +19,20 @@ namespace GladiatorsPlus
 {
     enum Niveau { Bon, Conseil, Inconnu }
 
-    /// <summary>Ce que le bouton de la page d'accueil propose : 1.2 vers 1.1, retirer un reste de 1.2, ou remettre la 1.2.</summary>
-    enum Action12 { Aucune, Revenir, Reparer, Remettre }
+    /// <summary>Ce que le bouton de la page d'accueil propose : revenir a la version de secours, ou retirer un reste de 1.2.</summary>
+    enum Action12 { Aucune, Revenir, Reparer }
 
-    class EtatVersion { public string Version, Titre, Conseil; public Niveau Niveau; public Action12 Action; }
+    /// <summary>Une version du jeu que l'on peut remettre en place.</summary>
+    class Etat
+    {
+        public string Sha, Version, Exe, Origine; public string[] Donnees; public int Marche; public bool Actuel;
+        public string Nom { get { return Version ?? (Origine == "Old" ? "the version before patch 1.1" : Origine == "Old2" ? "the version before patch 1.2" : "version " + Sha.Substring(0, 6)); } }
+    }
+
+    class EtatVersion { public string Version, Titre, Conseil; public Niveau Niveau; public Action12 Action; public Etat Secours; public List<Etat> Choix = new List<Etat>(); }
 
     /// <summary>Ce qui a ete trouve dans le dossier du jeu.</summary>
-    class Indices { public string Version; public bool Solo, Multi, Donnees12, AncienUtilisable, AncienIdentique, Garde12, DisqueAnglais; }
+    class Indices { public string Version, Secours; public bool Solo, Multi, Donnees12, AncienIdentique, DisqueAnglais; public int Marche; }
 
     class Jeu
     {
@@ -126,20 +133,98 @@ namespace GladiatorsPlus
         public string ShaExe() { return Sha256(Exe); }
 
         string Patch(int n) { return Path.Combine(Dossier, "DataZPatch00" + n + ".dat"); }
-        string ExeAncien { get { return Path.Combine(Dossier, "Old2", NomExe); } }        // exe 1.1 garde par le patch 1.2 officiel
-        string Garde { get { return Path.Combine(Reserve, "version-1.2"); } }             // fichiers 1.2 mis de cote par Revenir
+
+        // Une version du jeu = son exe + ses fichiers DataZPatch*.dat (un fichier de trop fait planter les versions plus anciennes).
+        // Le lanceur garde chaque version rencontree dans _GladiatorsPlus\versions, donc on peut toujours revenir en arriere.
+
+        string Versions { get { return Path.Combine(Reserve, "versions"); } }
+        string Range(string donnee) { var p = donnee.Split(':'); return Path.Combine(Versions, "donnees", p[1] + "_" + p[0]); }
+
+        /// <summary>Donnees de patch presentes, sous la forme "nom:taille".</summary>
+        string[] DonneesPresentes()
+        {
+            return Directory.GetFiles(Dossier, "DataZPatch*.dat").Select(f => Path.GetFileName(f) + ":" + new FileInfo(f).Length).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        string VersionDe(string sha, Reglages r)
+        {
+            if (sha == Sha100) return "1.0.0"; if (sha == Sha110) return "1.1.0"; if (sha == Sha120) return "1.2.0";
+            return r.VersionApprise.StartsWith(sha + "=", StringComparison.OrdinalIgnoreCase) ? r.VersionApprise.Substring(sha.Length + 1) : null;
+        }
+
+        /// <summary>Garde l'exe actuel et note ses donnees. marche : 1 = a deja demarre ici, -1 = s'est arrete au demarrage, 0 = pas encore essaye.</summary>
+        public void Memoriser(Reglages r, int marche = 0)
+        {
+            if (!Inscriptible) return;
+            string sha = ShaExe(), d = Path.Combine(Versions, sha.Substring(0, 16)), exe = Path.Combine(d, NomExe);
+            var donnees = DonneesPresentes(); var e = Sauvees().FirstOrDefault(x => x.Sha == sha);
+            string v = VersionDe(sha, r) ?? (e != null ? e.Version : null);
+            // un demarrage reussi n'est jamais oublie, sauf si les donnees ont change depuis
+            bool memes = e != null && e.Donnees.SequenceEqual(donnees);
+            if (memes && (marche == 0 || marche == e.Marche) && v == e.Version) return;
+            if (marche == 0 && e != null) { if (!memes && e.Marche > 0) return; marche = memes ? e.Marche : 0; }
+            Directory.CreateDirectory(d);
+            if (!File.Exists(exe)) { File.Copy(Exe, exe + ".tmp", true); File.Move(exe + ".tmp", exe); }
+            File.WriteAllLines(Path.Combine(d, "version.txt"), new[] { sha, v ?? "", marche.ToString(), string.Join("|", donnees) });
+            if (e == null) Journal.Note("Version {0} saved: you can come back to it from the launcher", v ?? sha.Substring(0, 8));
+        }
+
+        List<Etat> Sauvees()
+        {
+            var l = new List<Etat>();
+            if (!Directory.Exists(Versions)) return l;
+            foreach (var f in Directory.GetFiles(Versions, "version.txt", SearchOption.AllDirectories))
+                try
+                {
+                    var t = File.ReadAllLines(f); string exe = Path.Combine(Path.GetDirectoryName(f), NomExe);
+                    if (File.Exists(exe)) l.Add(new Etat { Sha = t[0], Version = t[1] == "" ? null : t[1], Marche = int.Parse(t[2]), Donnees = t[3].Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries), Exe = exe });
+                }
+                catch (Exception x) { Journal.Note("Saved version ignored ({0}): {1}", f, x.Message); }
+            return l;
+        }
+
+        /// <summary>Versions vers lesquelles on peut passer : celles gardees ici, et les exe que les patchs officiels laissent dans Old (1.0) et Old2 (1.1).
+        /// La version actuelle en fait partie. De la plus recente a la plus ancienne.</summary>
+        public List<Etat> Disponibles(Reglages r)
+        {
+            var l = Sauvees(); string actuel = ShaExe(); var presentes = DonneesPresentes();
+            foreach (var o in new[] { "Old2", "Old" })
+            {
+                string exe = Path.Combine(Dossier, o, NomExe); if (!File.Exists(exe)) continue;
+                string sha = Sha256(exe); if (l.Any(x => x.Sha == sha)) continue;
+                string v = VersionDe(sha, r); bool avant11 = v == null ? o == "Old" : v.StartsWith("1.0");
+                // la 1.1 utilise 001 et 002, la 1.0 aucun
+                l.Add(new Etat { Sha = sha, Version = v, Exe = exe, Origine = o, Donnees = avant11 ? new string[0] : presentes.Concat(Rangees()).Where(x => x.StartsWith("DataZPatch001", StringComparison.OrdinalIgnoreCase) || x.StartsWith("DataZPatch002", StringComparison.OrdinalIgnoreCase)).Distinct().ToArray() });
+            }
+            foreach (var e in l) e.Actuel = e.Sha == actuel;
+            return l.Where(e => e.Actuel || e.Donnees.All(x => presentes.Contains(x) || File.Exists(Range(x)))).OrderByDescending(e => Numero(e.Version)).ToList();
+        }
+
+        string[] Rangees()
+        {
+            string d = Path.Combine(Versions, "donnees"); if (!Directory.Exists(d)) return new string[0];
+            return Directory.GetFiles(d).Select(f => Path.GetFileName(f)).Where(n => n.IndexOf('_') > 0).Select(n => n.Substring(n.IndexOf('_') + 1) + ":" + n.Substring(0, n.IndexOf('_'))).ToArray();
+        }
+
+        static System.Version Numero(string v) { System.Version n; return v != null && System.Version.TryParse(v, out n) ? n : new System.Version(0, 0); }
+
+        /// <summary>Version de secours : de preference une version qui a deja demarre ici, sinon la plus recente parmi les plus anciennes.</summary>
+        public static Etat Secours(List<Etat> l, string versionActuelle)
+        {
+            var autres = l.Where(e => !e.Actuel && e.Marche >= 0).ToList();
+            return autres.FirstOrDefault(e => e.Marche > 0) ?? autres.FirstOrDefault(e => versionActuelle == null || Numero(e.Version) < Numero(versionActuelle));
+        }
 
         public EtatVersion Version(Reglages r)
         {
-            string sha = ShaExe(), v = sha == Sha100 ? "1.0.0" : sha == Sha110 ? "1.1.0" : sha == Sha120 ? "1.2.0" : null;
-            if (v == null && r.VersionApprise.StartsWith(sha + "=", StringComparison.OrdinalIgnoreCase)) v = r.VersionApprise.Substring(sha.Length + 1);
-            string ancien = File.Exists(ExeAncien) ? Sha256(ExeAncien) : null;
-            return Juger(new Indices
+            string sha = ShaExe(), v = VersionDe(sha, r), old2 = Path.Combine(Dossier, "Old2", NomExe);
+            var l = Disponibles(r); var a = l.FirstOrDefault(e => e.Actuel); var s = Secours(l, v);
+            var i = new Indices
             {
-                Version = v, DisqueAnglais = sha == ShaAnglais, Solo = File.Exists(Patch(1)), Multi = File.Exists(Patch(2)), Donnees12 = File.Exists(Patch(3)),
-                AncienIdentique = ancien == sha, AncienUtilisable = ancien != null && ancien != sha && ancien != Sha100 && ancien != Sha120,
-                Garde12 = File.Exists(Path.Combine(Garde, NomExe)) && File.Exists(Path.Combine(Garde, "DataZPatch003.dat")),
-            });
+                Version = v ?? (a != null ? a.Version : null), DisqueAnglais = sha == ShaAnglais, Solo = File.Exists(Patch(1)), Multi = File.Exists(Patch(2)), Donnees12 = File.Exists(Patch(3)),
+                AncienIdentique = File.Exists(old2) && Sha256(old2) == sha, Marche = a != null && a.Donnees.SequenceEqual(DonneesPresentes()) ? a.Marche : 0, Secours = s != null ? s.Nom : null,
+            };
+            var j = Juger(i); j.Secours = s; j.Choix = l; return j;
         }
 
         /// <summary>Etat et conseil dans chaque situation. Donnees des patchs : 001 = 1.1 solo, 002 = 1.1 multijoueur, 003 = 1.2.</summary>
@@ -148,97 +233,119 @@ namespace GladiatorsPlus
             System.Version n; if (i.Version == null || !System.Version.TryParse(i.Version, out n)) n = null;
             var v12 = new System.Version(1, 2); string v = i.Version;
             var e = new EtatVersion { Version = v, Niveau = Niveau.Conseil };
+            string retour = i.Secours == null ? null : "One click brings back " + i.Secours + ". Nothing is deleted.";
             // un exe 1.2 d'une autre langue n'est pas repertorie, et il peut planter avant d'afficher sa version : on se fie a ses donnees
-            bool reste = i.Donnees12 && (n != null ? n < v12 : i.AncienIdentique);
+            bool reste = i.Donnees12 && i.Marche <= 0 && (n != null ? n < v12 : i.AncienIdentique), est12 = n != null ? n >= v12 : i.Donnees12;
+            string nom = n != null ? "Version " + v : est12 ? "Version 1.2 (unlisted)" : i.DisqueAnglais ? "English disc version" : "Unlisted version";
             if (reste)
             {
                 e.Titre = "1.2 file left over"; e.Action = Action12.Reparer;
                 e.Conseil = "DataZPatch003.dat belongs to 1.2 and makes older versions crash. One click moves it aside.";
             }
-            else if (n != null ? n >= v12 : i.Donnees12)
+            else if (i.Marche < 0)
             {
-                e.Titre = n != null ? "Version " + v : "Version 1.2 (unlisted)";
-                if (i.AncienUtilisable) { e.Action = Action12.Revenir; e.Conseil = "Crash at startup? 1.2 refused your serial number. One click brings back 1.1, and 1.2 is kept aside."; }
-                else e.Conseil = "If it crashes at startup, 1.2 refused your serial number. The 1.1 program is not in the Old2 folder: install the game again, then only the 1.1 Multiplayer patch.";
+                e.Titre = nom + " did not start"; if (retour != null) e.Action = Action12.Revenir;
+                e.Conseil = retour ?? "No other version was found here. If it refused your serial number, check it against your box. Otherwise, see FILES AND LOG.";
             }
-            else if (n == null && i.DisqueAnglais)
+            else if (est12)
             {
-                e.Niveau = Niveau.Inconnu; e.Titre = "English disc version";
-                e.Conseil = "You can play. If it crashes at startup, it refused your serial number: install it with the one from your English box.";
+                e.Titre = nom;
+                if (i.Marche > 0) { e.Niveau = Niveau.Bon; e.Conseil = "Good to play: it already started on this PC."; }
+                else if (retour != null) { e.Action = Action12.Revenir; e.Conseil = "Not tried here yet. 1.2 refuses some serial numbers: if so, one click brings back " + i.Secours + "."; }
+                else e.Conseil = "Not tried here yet. If it crashes at startup, 1.2 refused your serial number: install the game again, then only the 1.1 Multiplayer patch.";
             }
             else if (n == null)
             {
-                e.Niveau = Niveau.Inconnu; e.Titre = "Unlisted version";
-                e.Conseil = "The version will be read from the game's own start window at the next launch. You can play.";
+                e.Niveau = Niveau.Inconnu; e.Titre = nom;
+                e.Conseil = i.Marche > 0 ? "Good to play: it already started on this PC."
+                    : i.DisqueAnglais ? "You can play. If it crashes at startup, it refused your serial number: install it with the one from your English box."
+                    : "The version will be read from the game's own start window at the next launch. You can play.";
             }
             else if (n < new System.Version(1, 1))
             {
-                e.Titre = "Version " + v + " (no patch)";
-                e.Conseil = "Install the 1.1 Multiplayer patch in your language (it includes the Single Player one). Mission saves made in 1.0 do not load in 1.1.";
+                e.Titre = nom;
+                e.Conseil = "Good to play. This version is saved: if you install a patch, you can come back to it here.";
             }
             else
             {
-                e.Titre = "Version " + v + (i.Multi ? "" : i.Solo ? " (single player patch only)" : " (patch data missing)");
+                e.Titre = nom + (i.Multi ? "" : i.Solo ? " (single player patch only)" : " (patch data missing)");
                 e.Conseil = !i.Solo ? "DataZPatch001.dat is missing: install the 1.1 Multiplayer patch again."
                     : !i.Multi ? "Fine for single player. For multiplayer, install the 1.1 Multiplayer patch as well."
-                    : i.Garde12 ? "Good to play. Your 1.2 files are kept aside."
-                    : "Good to play. 1.2 mostly adds online co-op, and it refuses some serial numbers that 1.1 accepts.";
-                if (i.Solo && i.Multi) { e.Niveau = Niveau.Bon; if (i.Garde12) e.Action = Action12.Remettre; }
+                    : "Good to play. 1.2 refuses some serial numbers. If you try it, you can come back to this version here.";
+                if (i.Solo && i.Multi) e.Niveau = Niveau.Bon;
             }
             return e;
         }
 
-        /// <summary>Deplace un fichier sans jamais en ecraser un autre : l'ancien occupant est renomme, ou retire s'il est identique.</summary>
-        static void Deplacer(string de, string vers)
+        /// <summary>Met de cote les donnees qui ne sont pas voulues et remet celles qui manquent. Note chaque deplacement pour pouvoir l'annuler.</summary>
+        void Accorder(string[] voulues, List<string[]> faits)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(vers));
-            if (File.Exists(vers))
+            Action<string, string> bouger = (de, vers) =>
             {
-                if (Sha256(vers) == Sha256(de)) File.Delete(vers);
-                else { int k = 1; while (File.Exists(vers + "." + k)) k++; File.Move(vers, vers + "." + k); }
-            }
-            File.Move(de, vers);
+                Directory.CreateDirectory(Path.GetDirectoryName(vers));
+                if (File.Exists(vers)) File.Delete(vers);   // meme nom et meme taille : deja rangee
+                File.Move(de, vers); faits.Add(new[] { de, vers });
+            };
+            foreach (var x in DonneesPresentes().Except(voulues)) bouger(Path.Combine(Dossier, x.Split(':')[0]), Range(x));
+            foreach (var x in voulues.Except(DonneesPresentes())) bouger(Range(x), Path.Combine(Dossier, x.Split(':')[0]));
         }
 
-        /// <summary>1.2 vers 1.1, ou simple retrait du fichier 1.2 oublie. Tout est garde dans version-1.2 ; en cas d'echec, rien ne change.</summary>
-        public void Revenir(Reglages r)
+        static void Annuler(List<string[]> faits)
+        {
+            for (int i = faits.Count - 1; i >= 0; i--) if (File.Exists(faits[i][1]) && !File.Exists(faits[i][0])) File.Move(faits[i][1], faits[i][0]);
+        }
+
+        /// <summary>Passe a une autre version. La version actuelle est gardee d'abord ; si une etape echoue, tout revient comme avant.</summary>
+        public void Passer(Etat e, Reglages r)
         {
             if (EnCours()) throw new InvalidOperationException("Close the game first.");
-            var a = Version(r).Action;
-            if (a != Action12.Revenir && a != Action12.Reparer) throw new InvalidOperationException("Nothing to change: this is not 1.2, or its 1.1 program is missing.");
-            string exe12 = Path.Combine(Garde, NomExe), donnees12 = Path.Combine(Garde, "DataZPatch003.dat"), neuf = Exe + ".tmp";
-            bool exeRange = false, donneesRangees = false;
+            if (e == null || !File.Exists(e.Exe)) throw new InvalidOperationException("This version is no longer available.");
+            Memoriser(r);
+            string garde = Path.Combine(Versions, ShaExe().Substring(0, 16), NomExe), neuf = Exe + ".tmp"; var faits = new List<string[]>();
+            if (!File.Exists(garde) || Sha256(garde) != ShaExe()) throw new IOException("The current version could not be saved. Nothing was changed.");
             try
             {
-                if (a == Action12.Revenir) { File.Copy(ExeAncien, neuf, true); if (Sha256(neuf) != Sha256(ExeAncien)) throw new IOException("The 1.1 program could not be copied."); }
-                if (File.Exists(Patch(3))) { Deplacer(Patch(3), donnees12); donneesRangees = true; }
-                if (a == Action12.Revenir) { Deplacer(Exe, exe12); exeRange = true; File.Move(neuf, Exe); }
+                File.Copy(e.Exe, neuf, true);
+                if (Sha256(neuf) != e.Sha) throw new IOException("The saved program is damaged. Nothing was changed.");
+                // si le PC s'eteint pendant le changement, Reprendre() le termine au prochain demarrage
+                File.WriteAllLines(Passage, new[] { e.Sha, string.Join("|", e.Donnees) });
+                Accorder(e.Donnees, faits);
+                File.Replace(neuf, Exe, null);
+                File.Delete(Passage);
             }
             catch
             {
-                if (exeRange && !File.Exists(Exe)) File.Move(exe12, Exe);
-                if (donneesRangees && !File.Exists(Patch(3))) File.Move(donnees12, Patch(3));
-                if (File.Exists(neuf)) File.Delete(neuf);
+                if (!File.Exists(Exe)) File.Copy(garde, Exe);
+                Annuler(faits); if (File.Exists(neuf)) File.Delete(neuf); if (File.Exists(Passage)) File.Delete(Passage);
                 throw;
             }
-            Journal.Note(a == Action12.Revenir ? "Back to 1.1. The 1.2 files are kept in {0}" : "DataZPatch003.dat moved to {0}", Garde.Substring(Dossier.Length + 1));
+            Journal.Note("Now on {0}", e.Nom);
         }
 
-        /// <summary>Remet la 1.2 mise de cote par Revenir. L'exe 1.1 retourne dans Old2.</summary>
-        public void Remettre(Reglages r)
+        string Passage { get { return Path.Combine(Reserve, "passage.txt"); } }
+
+        /// <summary>Termine un changement de version interrompu (coupure de courant, lanceur ferme de force).</summary>
+        public void Reprendre()
+        {
+            if (!Inscriptible || !File.Exists(Passage) || EnCours()) return;
+            var t = File.ReadAllLines(Passage); string neuf = Exe + ".tmp";
+            if (t.Length >= 2)
+            {
+                if (File.Exists(neuf) && Sha256(neuf) == t[0]) { if (File.Exists(Exe)) File.Replace(neuf, Exe, null); else File.Move(neuf, Exe); }
+                if (File.Exists(Exe) && ShaExe() == t[0]) Accorder(t[1].Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries), new List<string[]>());
+                Journal.Note("Interrupted version change completed");
+            }
+            File.Delete(Passage);
+        }
+
+        /// <summary>Retire le fichier de la 1.2 oublie apres un retour fait a la main.</summary>
+        public void Reparer()
         {
             if (EnCours()) throw new InvalidOperationException("Close the game first.");
-            if (Version(r).Action != Action12.Remettre) throw new InvalidOperationException("There are no 1.2 files to put back.");
-            string exe12 = Path.Combine(Garde, NomExe), donnees12 = Path.Combine(Garde, "DataZPatch003.dat");
-            Deplacer(Exe, ExeAncien);
-            try { File.Move(exe12, Exe); File.Move(donnees12, Patch(3)); }
-            catch
-            {
-                if (File.Exists(Exe) && !File.Exists(exe12)) File.Move(Exe, exe12);
-                if (!File.Exists(Exe)) File.Copy(ExeAncien, Exe);
-                throw;
-            }
-            Journal.Note("1.2 put back");
+            var faits = new List<string[]>();
+            try { Accorder(DonneesPresentes().Where(x => !x.StartsWith("DataZPatch003", StringComparison.OrdinalIgnoreCase)).ToArray(), faits); }
+            catch { Annuler(faits); throw; }
+            Journal.Note("DataZPatch003.dat set aside");
         }
 
         // ------------------------------------------------------------------ d3drm.dll (integre) et dgVoodoo (telecharge)
@@ -438,7 +545,7 @@ namespace GladiatorsPlus
         /// note l'etat des correctifs. Rend quand la fenetre de jeu est ouverte, au bout de 30 s ou si le jeu se ferme.</summary>
         public void Suivre(Process p, Reglages r)
         {
-            int rang = RangDuMode(r.Mode); bool versionLue = false; NumeroRefuse = false;
+            int rang = RangDuMode(r.Mode); bool versionLue = false; NumeroRefuse = Demarre = false;
             for (int i = 0; i < 150 && !p.WaitForExit(200); i++)
             {
                 IntPtr erreur = versionLue ? IntPtr.Zero : FenetreDe(p.Id, "#32770");
@@ -456,6 +563,7 @@ namespace GladiatorsPlus
                     if (!versionLue)
                     {
                         versionLue = true;
+                        Demarre = true;
                         var m = Regex.Match(Titre(f), @"\((\d+(\.\d+)+)\)");
                         if (m.Success)
                         {
@@ -545,6 +653,9 @@ namespace GladiatorsPlus
         /// <summary>Vrai si le dernier lancement s'est arrete comme le font la 1.2 et la version anglaise quand elles refusent le numero de serie.
         /// Le controle n'est pas touche : on remplace seulement la boite d'erreur du jeu par une explication.</summary>
         public bool NumeroRefuse { get; private set; }
+
+        /// <summary>Vrai si la fenetre de demarrage du jeu est apparue au dernier lancement.</summary>
+        public bool Demarre { get; private set; }
 
         /// <summary>L'adresse suffit : le reste du message depend de la langue de Windows.</summary>
         public static bool EstRefus(string message) { return message.IndexOf("0040360A", StringComparison.OrdinalIgnoreCase) >= 0; }

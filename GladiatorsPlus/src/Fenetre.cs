@@ -17,7 +17,7 @@ namespace GladiatorsPlus
     class Fenetre : Form
     {
         const int L = 1000, H = 620;
-        enum Vue { Accueil, Reglages, Fichiers, Correctifs }
+        enum Vue { Accueil, Reglages, Fichiers, Correctifs, Versions }
 
         /// <summary>Zone cliquable, en coordonnees logiques (1000 x 620).</summary>
         class Zone { public RectangleF R; public Action Clic, Retour; public Action<Graphics, bool> Dessin; public bool Active = true; }
@@ -115,10 +115,16 @@ namespace GladiatorsPlus
             }
             else if (vue == Vue.Accueil && version != null)
             {
-                if (version.Action == Action12.Revenir) Bouton(376, 480, 186, 40, "GO BACK TO 1.1", null, pret, false, () => Changer(() => jeu.Revenir(r), "Done: the game is back to 1.1. The 1.2 files are kept aside."));
-                if (version.Action == Action12.Reparer) Bouton(376, 480, 186, 40, "REPAIR", null, pret, false, () => Changer(() => jeu.Revenir(r), "Done: the 1.2 file is moved aside. You can play."));
-                if (version.Action == Action12.Remettre) Lien("put 1.2 back", pret, () => Changer(() => jeu.Remettre(r), "1.2 is back. If it crashes at startup, click GO BACK TO 1.1."));
+                if (version.Action == Action12.Revenir) Bouton(376, 468, 186, 40, version.Secours.Version != null ? "BACK TO " + version.Secours.Version : "GO BACK", null, pret, false, () => Passer(version.Secours));
+                if (version.Action == Action12.Reparer) Bouton(376, 468, 186, 40, "REPAIR", null, pret, false, () => Changer(() => jeu.Reparer(), "Done: the 1.2 file is set aside. You can play."));
+                if (version.Choix.Count > 1) Lien("change version", pret, () => Aller(Vue.Versions));
             }
+            if (vue == Vue.Versions)
+                for (int i = 0; i < Math.Min(6, version.Choix.Count); i++)
+                {
+                    var c = version.Choix[i];
+                    if (!c.Actuel) Bouton(424, 262 + i * 44, 140, 34, "USE", null, pret, false, () => Passer(c));
+                }
             var liste = Options; int haut = vue == Vue.Correctifs ? 304 : 214;
                 for (int i = 0; i < liste.Length; i++)
                 {
@@ -178,11 +184,21 @@ namespace GladiatorsPlus
                 var q = new RectangleF(36, 168, 548, 374);
                 using (var b = new SolidBrush(Color.FromArgb(226, 14, 16, 20))) g.FillPolygon(b, Dessin.Plaque(q, 18));
                 using (var p = new Pen(Dessin.Ombre, 3)) g.DrawPolygon(p, Dessin.Plaque(q, 18));
-                using (var f = Dessin.Gros(24)) Dessin.Ecrire(g, vue == Vue.Reglages ? "DISPLAY" : vue == Vue.Correctifs ? "UNOFFICIAL PATCH" : "FILES AND LOG", f, Dessin.Cyan, new RectangleF(60, 178, 400, 34));
+                using (var f = Dessin.Gros(24)) Dessin.Ecrire(g, vue == Vue.Reglages ? "DISPLAY" : vue == Vue.Correctifs ? "UNOFFICIAL PATCH" : vue == Vue.Versions ? "VERSIONS" : "FILES AND LOG", f, Dessin.Cyan, new RectangleF(60, 178, 400, 34));
                 if (vue == Vue.Correctifs) using (var f = Dessin.Texte(13.5f))
                 {
-                    Dessin.Ecrire(g, "Fixes for version 1.1, made for Gladiators Plus. They work in memory: no original game file is changed, and each one can be turned off here. Changes apply at the next start of the game.", f, Dessin.Clair, new RectangleF(60, 216, 500, 78));
+                    Dessin.Ecrire(g, "For every version of the game: 1.0, 1.1 and 1.2. The fixes work in memory: no original game file is changed, and each one can be turned off here. Changes apply at the next start of the game.", f, Dessin.Clair, new RectangleF(60, 216, 500, 78));
                     Dessin.Ecrire(g, "Always on: the missing d3drm.dll. Without it, the game cannot start.\nNot included: the multiplayer additions of the official 1.2.", f, Dessin.Gris, new RectangleF(60, 428, 500, 60));
+                }
+                if (vue == Vue.Versions)
+                {
+                    using (var f = Dessin.Texte(13.5f)) Dessin.Ecrire(g, "Each version seen here is saved. Changing deletes nothing. A save made during a mission may only load in the version that made it.", f, Dessin.Clair, new RectangleF(60, 214, 500, 44));
+                    for (int i = 0; i < Math.Min(6, version.Choix.Count); i++)
+                    {
+                        var ev = version.Choix[i]; float y = 262 + i * 44;
+                        using (var f = Dessin.Gros(19)) Dessin.Ecrire(g, (ev.Version != null ? "VERSION " : "") + ev.Nom.ToUpperInvariant(), f, ev.Actuel ? Dessin.Cyan : Dessin.Clair, new RectangleF(60, y - 3, 350, 24));
+                        using (var f = Dessin.Texte(12.5f)) Dessin.Ecrire(g, (ev.Actuel ? "In use. " : "") + (ev.Marche > 0 ? "Started on this PC." : ev.Marche < 0 ? "Did not start on this PC." : "Not tried yet."), f, ev.Marche < 0 ? Dessin.Or : Dessin.Gris, new RectangleF(60, y + 19, 350, 18));
+                    }
                 }
                 if (vue == Vue.Fichiers) using (var f = Dessin.Texte(13.5f))
                     Dessin.Ecrire(g, "d3drm.dll: no longer part of Windows, the game crashes without it. This replacement also prevents a random crash and a long black screen at start.\nD3D8.dll, dgVoodoo.conf: Direct3D 8 drawn with Direct3D 11.\nNo original game file is changed.", f, Dessin.Clair, new RectangleF(52, 216, 516, 98));
@@ -203,9 +219,10 @@ namespace GladiatorsPlus
             var q = new RectangleF(44, 456, 534, 90);
             Dessin.Metal(g, q, 18, false, false);
             using (var b = new SolidBrush(version.Niveau == Niveau.Bon ? Color.FromArgb(0, 150, 160) : version.Niveau == Niveau.Conseil ? Color.FromArgb(214, 130, 0) : Dessin.Ombre)) g.FillRectangle(b, q.X + 20, q.Y + 10, 8, 22);
-            using (var f = Dessin.Gros(22)) Dessin.Ecrire(g, version.Titre.ToUpperInvariant() + (version.Niveau == Niveau.Bon && jeu.Inscriptible && (r.CorrectifMemoire || r.CorrectifEcranNoir || r.CurseurNet) ? " + UNOFFICIAL PATCH" : ""), f, Dessin.Noir, new RectangleF(q.X + 34, q.Y + 5, 480, 32));
+            using (var f = Dessin.Gros(22)) Dessin.Ecrire(g, version.Titre.ToUpperInvariant() + (version.Action == Action12.Aucune && jeu.Inscriptible && (r.CorrectifMemoire || r.CorrectifEcranNoir || r.CurseurNet) ? " + UNOFFICIAL PATCH" : ""), f, Dessin.Noir, new RectangleF(q.X + 34, q.Y + 5, 490, 32), StringAlignment.Near, StringAlignment.Near, true);
+            bool etroit = !jeu.Inscriptible || version.Action != Action12.Aucune || version.Choix.Count > 1;
             string t = jeu.Inscriptible ? version.Conseil : "Windows blocks saving in Program Files. One click copies the game to " + Jeu.Destination(Path.GetPathRoot(Environment.SystemDirectory)) + " and you can play.";
-            using (var f = Dessin.Texte(13.5f)) Dessin.Ecrire(g, t, f, Color.FromArgb(24, 26, 30), new RectangleF(q.X + 18, q.Y + 34, jeu.Inscriptible && version.Action != Action12.Revenir && version.Action != Action12.Reparer ? 500 : 306, 56));
+            using (var f = Dessin.Texte(13.5f)) Dessin.Ecrire(g, t, f, Color.FromArgb(24, 26, 30), new RectangleF(q.X + 18, q.Y + 34, etroit ? (jeu.Inscriptible && version.Action == Action12.Aucune ? 330 : 306) : 500, 56));
         }
 
         // ------------------------------------------------------------------ souris et clavier
@@ -253,6 +270,7 @@ namespace GladiatorsPlus
 
         void Actualiser()
         {
+            try { jeu.Reprendre(); jeu.Memoriser(r); } catch (Exception x) { Journal.Note("Version not saved: {0}", x.Message); }
             try { version = jeu.Version(r); }
             catch (Exception x) { version = new EtatVersion { Niveau = Niveau.Inconnu, Titre = "Version not readable", Conseil = x.Message }; }
             if (!jeu.Inscriptible) Dire("Game found in " + jeu.Dossier, Dessin.Gris);
@@ -295,6 +313,12 @@ namespace GladiatorsPlus
             try { a(); Actualiser(); Dire(fait, Dessin.Cyan); } catch (Exception x) { Actualiser(); Erreur(x); }
         }
 
+        void Passer(Etat e)
+        {
+            vue = Vue.Accueil;
+            Changer(() => jeu.Passer(e, r), "Done: the game is now on " + e.Nom + ". The other version is kept.");
+        }
+
         /// <summary>Plusieurs installations, ou jeu deplace : l'utilisateur montre le bon dossier.</summary>
         void ChangerJeu()
         {
@@ -328,21 +352,22 @@ namespace GladiatorsPlus
             {
                 r.Enregistrer(jeu.FichierReglages);
                 jeu.Preparer(r, t => SurFenetre(() => Dire(t, Dessin.Clair)));
-                SurFenetre(() => Dire("Starting the game…", Dessin.Clair));
+                SurFenetre(() => Dire("Starting the game… It can take up to 30 seconds.", Dessin.Clair));
                 p = jeu.Lancer(r);
                 jeu.Suivre(p, r);
+                if (jeu.Demarre) jeu.Memoriser(r, 1);
                 SurFenetre(() => Dire("The game is running.", Dessin.Clair));
                 jeu.Surveiller(p, r);
                 Journal.Note("Game closed, code 0x{0:X8}", p.ExitCode);
+                if (!jeu.Demarre && (jeu.NumeroRefuse || p.ExitCode != 0)) jeu.Memoriser(r, -1);
             }, () =>
             {
                 if (direct && p.ExitCode == 0) { Close(); return; }
-                if (jeu.NumeroRefuse)
+                if (!jeu.Demarre && (jeu.NumeroRefuse || p.ExitCode != 0))
                 {
                     Aller(Vue.Accueil);
-                    Dire(version.Action == Action12.Revenir ? "1.2 probably refused your serial number. Click GO BACK TO 1.1." : "This version probably refused your serial number. Check it against your box.", Dessin.Or);
+                    Dire((jeu.NumeroRefuse ? "This version probably refused your serial number. " : "The game stopped at startup. ") + (version.Action == Action12.Revenir ? "The button above takes you back." : jeu.NumeroRefuse ? "Check it against your box." : "Details: FILES AND LOG."), Dessin.Or);
                 }
-                else if (p.ExitCode != 0 && version.Action == Action12.Revenir) { Aller(Vue.Accueil); Dire("1.2 stopped. If it was at startup, it refused your serial number: click GO BACK TO 1.1.", Dessin.Or); }
                 else if (p.ExitCode != 0) Dire(string.Format("The game stopped with code 0x{0:X8}. Details: FILES AND LOG.", p.ExitCode), Dessin.Or);
             });
         }
@@ -362,7 +387,7 @@ namespace GladiatorsPlus
         /// <summary>Rendu de la fenetre dans un fichier (documentation, verification) ; ne lance rien.</summary>
         public void Capturer(string f, int page)
         {
-            Aller((Vue)Math.Max(0, Math.Min(3, page))); survol = Options.Length > 0 ? zones.Count - Options.Length : 0;
+            Aller((Vue)Math.Max(0, Math.Min(4, page))); survol = Options.Length > 0 ? zones.Count - Options.Length : 0;
             using (var b = new Bitmap(ClientSize.Width, ClientSize.Height)) { DrawToBitmap(b, new Rectangle(Point.Empty, ClientSize)); b.Save(f, ImageFormat.Png); }
         }
     }

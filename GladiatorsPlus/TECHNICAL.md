@@ -21,9 +21,13 @@ instead of a message. A number accepted by 1.1 can be refused by 1.2. This is a 
 alone. 1.2 has not been seen running yet. The patch also adds `DataZPatch003.dat`, which makes the 1.1 exe crash: remove it
 when going back.
 
-*GO BACK TO 1.1* copies `Old2\The Gladiators.exe` (left by the official patch) over the exe and moves the 1.2 exe and
-`DataZPatch003.dat` to `_GladiatorsPlus\version-1.2`. It undoes itself if a step fails. *put 1.2 back* does the reverse.
-An unlisted exe is taken for 1.2 when `DataZPatch003.dat` is there, unless it is identical to the one in `Old2`.
+**Changing version.** A version is an exe plus its set of `DataZPatch*.dat` files (one too many crashes an older exe). When the
+launcher opens, it copies the exe to `_GladiatorsPlus\versions\<sha>` with `version.txt`: SHA-256, version, state (1 = its start
+window appeared here, -1 = it stopped before that, 0 = not tried) and data files. The exes that official patches leave in `Old`
+(1.0) and `Old2` (1.1) are offered too. A change copies the exe next to the game, checks its SHA-256, moves the data files to or
+from `versions\donnees`, then replaces the exe. It undoes itself if a step fails, and `passage.txt` lets the next start complete
+an interrupted one. An unlisted exe is taken for 1.2 when `DataZPatch003.dat` is there, unless it is identical to the one in `Old2`.
+The 1.0 exe sometimes takes about 20 seconds to show its first window; the cause is not known.
 
 ## d3drm.dll (`tiers/d3drm`)
 

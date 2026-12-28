@@ -16,20 +16,27 @@ in the family of [Nocturne Plus](https://github.com/skw-1337/nocturne-plus) and
 | A flickering square around the mouse pointer | The game draws a glow that its small cursor image cuts off. It is removed; *FIXES > SQUARE CURSOR* brings it back. |
 | Settings cannot be saved in `Program Files` | The launcher copies the game to a normal folder; the original installation is kept. |
 
-No original game file is changed, unless you click **GO BACK TO 1.1**, which can be undone. Everything added can be removed from **FILES AND LOG**.
+No original game file is changed, unless you change version, which can be undone. Everything added can be removed from **FILES AND LOG**.
 
 ### Unofficial patch
 
-The random crash, black screen and cursor fixes form an unofficial patch for version 1.1. The **FIXES** page turns each one
+The random crash, black screen and cursor fixes form an unofficial patch for 1.0, 1.1 and 1.2 alike. The **FIXES** page turns each one
 on or off; they work in memory, so no original file changes. It is not the official 1.2: that patch only adds multiplayer
-features (return to the menu, passwords, co-op maps...), and none of them are included here.
+features (return to the menu, passwords, co-op maps...), and none of them are included here. The fixes have been seen working in 1.0 and 1.1; 1.2 has not been seen running yet.
+
+### You can always go back
+
+The launcher saves each version of the game it sees, in any language, and remembers which ones started on your PC. If a patch
+does not start, the first page offers **BACK TO** the last good version. *change version* lists them all. Nothing is deleted,
+and a change cut short is completed the next time the launcher opens. **Open the launcher once before you install a patch**, so
+that your current version is saved.
 
 ## Install
 
 1. Install the game (your own copy).
 2. Run `GladiatorsPlus.exe` (**never as administrator**). If the game is in `Program Files`, press **COPY THE GAME**: one click,
    it goes to `C:\Jeux` or `C:\Games`.
-3. Patch the *copy*: in the patch installer, choose the folder shown at the bottom of the launcher.
+3. Optional: patch the *copy*. Open the launcher first, so that the current version is saved. Then in the patch installer, choose the folder shown at the bottom of the launcher.
    - **1.1 Multiplayer**, in your language. It already includes the 1.1 Single Player patch.
    - **1.1 to 1.2** is optional. It mostly adds online co-op, and it refuses some serial numbers that 1.1 accepts.
    - Saves made during a mission in 1.0 do not load in 1.1.
@@ -49,12 +56,12 @@ The launcher recognises each case and shows what to do on its first page.
 | Not found | A folder window | Choose the folder that contains `The Gladiators.exe`. |
 | The wrong copy was found, or the game was moved | Another path at the bottom | *FILES AND LOG > CHANGE FOLDER*. |
 | In `Program Files` | "Windows blocks saving..." | **COPY THE GAME**, then patch the copy. |
-| 1.0 | "Version 1.0.0 (no patch)" | Install the 1.1 Multiplayer patch in your language. |
+| 1.0 | "Version 1.0.0 + unofficial patch" | Play. The 1.1 Multiplayer patch, if it exists in your language, is optional. |
 | 1.1, single player patch only | "(single player patch only)" | Fine for single player. Add the Multiplayer patch to play with others. |
 | 1.1 | "Version 1.1.0 + unofficial patch" | Play. |
 | 1.2, and it starts | "Version 1.2.0" | Play. Nothing to change. |
-| 1.2 crashes at startup | **GO BACK TO 1.1** | One click. The 1.2 files are kept, and *put 1.2 back* restores them. |
-| 1.2, without the `Old2` folder | "install the game again" | The 1.1 program is gone: reinstall, then only the 1.1 Multiplayer patch. |
+| A patch does not start | **BACK TO** 1.1 or 1.0 | One click. The other version is kept: *change version* brings it back. |
+| 1.2, with no older version saved and no `Old` or `Old2` folder | "install the game again" | Reinstall, then only the 1.1 Multiplayer patch. |
 | Went back by hand, and 1.1 crashes | **REPAIR** | One click moves `DataZPatch003.dat`, left over from 1.2. |
 | Another language | "Unlisted version" | Play once: the version is read from the game. 1.2 is recognised by its files. |
 | "CD number 2 not found" | A message from the game | Insert or mount CD 2. |
@@ -68,7 +75,7 @@ The launcher recognises each case and shows what to do on its first page.
 | English demo (August 2002) | Not supported: it crashes at most starts, with or without the launcher's fixes. It was used to check that the mode is chosen when captions differ. |
 | Russian and others | Not tested. The mode is chosen by the position of the buttons, not their text. If it is not chosen, click it in the game's own window. |
 
-Reports are welcome, with the content of *FILES AND LOG*. Going back to 1.1 does not change the serial number check of either version.
+Reports are welcome, with the content of *FILES AND LOG*. Changing version does not change the serial number check of either version.
 
 ## Building
 

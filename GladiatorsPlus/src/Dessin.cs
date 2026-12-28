@@ -20,8 +20,10 @@ namespace GladiatorsPlus
 
         public static PointF[] P(params float[] v) { return Enumerable.Range(0, v.Length / 2).Select(i => new PointF(v[2 * i], v[2 * i + 1])).ToArray(); }
 
-        public static void Ecrire(Graphics g, string t, Font f, Color c, RectangleF r, StringAlignment h = StringAlignment.Near, StringAlignment v = StringAlignment.Near)
+        public static void Ecrire(Graphics g, string t, Font f, Color c, RectangleF r, StringAlignment h = StringAlignment.Near, StringAlignment v = StringAlignment.Near, bool ajuste = false)
         {
+            if (ajuste)   // une ligne : retrecit jusqu'a tenir dans la largeur
+                for (float t2 = f.Size; t2 > 10 && g.MeasureString(t, f).Width > r.Width; ) { t2 -= 1; f = new Font(f.FontFamily, t2, f.Style, GraphicsUnit.Pixel); }
             using (var b = new SolidBrush(c)) using (var s = new StringFormat { Alignment = h, LineAlignment = v, Trimming = StringTrimming.EllipsisWord }) g.DrawString(t, f, b, r, s);
         }
 
