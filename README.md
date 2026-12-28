@@ -53,6 +53,9 @@ from its author's official release and checked against a pinned SHA-256.
 the original installer. Choose disc 1; disc 2 is found when it is stored next to it. Every file is checked against the disc's
 own checksums. The window also opens by itself when no game is found.
 
+- The disc is checked as soon as you choose it, or with **CHECK CD**: the launcher says which edition it is, whether it was tested,
+  and whether both discs go together. Nothing is installed or started. It cannot tell if your serial number will be accepted: only
+  the game does that, when it starts.
 - Type the serial number **printed on your box** (not needed for the Russian edition). The launcher only stores it where the game reads it: the game does the check.
   No number is supplied, and one accepted by an edition can be refused by another.
 - The game still asks for its last CD. If you installed from an `.iso`, the launcher mounts it when you play. Other image

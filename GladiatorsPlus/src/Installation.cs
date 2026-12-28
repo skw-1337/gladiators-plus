@@ -65,6 +65,40 @@ namespace GladiatorsPlus
         static IEnumerable<string> Pareils(string d, string modele, Func<string, string> forme) { return Directory.GetDirectories(d).Where(x => modele == null || forme(x) == forme(modele)); }
         static bool Suite(string source) { try { using (var d = new Disque(source)) return d.Donnees() != null && d.Programme() == null; } catch { return false; } }
 
+        public class Examen { public string Texte; public bool Bon; }
+
+        /// <summary>Ouvre les CD et identifie le programme du jeu, en memoire : rien n'est execute ni installe.
+        /// On ne peut pas savoir ainsi si le numero du joueur sera accepte : seul le jeu le dit, a son demarrage.</summary>
+        public static Examen Examiner(string cd1, string cd2)
+        {
+            using (var a = new Disque(cd1)) using (var b = cd2 == null ? null : new Disque(cd2))
+            {
+                var prog = a.Programme(); if (prog == null) return new Examen { Texte = "This is not disc 1 of The Gladiators." };
+                var t = new Table(prog); var un = t.Interne > 0 ? prog : a.Donnees(); if (un == null) return new Examen { Texte = "This is not disc 1 of The Gladiators." };
+                var m = new MemoryStream(); t.Copier(t.Fichiers.First(e => e.Nom.Equals(Jeu.NomExe, StringComparison.OrdinalIgnoreCase)), new[] { un }, m);
+                var r = Juger(m.ToArray());
+                if (t.Fichiers.Max(e => e.Dernier) < 2) return r;
+                if (b == null || b.Donnees() == null) { r.Bon = false; r.Texte += " Now choose disc 2."; return r; }
+                // les petits fichiers du CD 2 ne sont lisibles que s'il va avec ce CD 1
+                try { foreach (var e in t.Fichiers.Where(x => x.Premier == 2 && x.Taille < 4 << 20)) t.Copier(e, new[] { un, b.Donnees() }, Stream.Null); }
+                catch (Exception x) { if (!(x is InvalidDataException || x is IOException)) throw; return new Examen { Texte = "Disc 2 does not go with this disc 1, or its image is damaged." }; }
+                r.Texte += " Both discs match."; return r;
+            }
+        }
+
+        public static Examen Juger(byte[] exe)
+        {
+            string sha; using (var h = System.Security.Cryptography.SHA256.Create()) sha = BitConverter.ToString(h.ComputeHash(exe)).Replace("-", "");
+            if (sha == Jeu.Sha100) return new Examen { Bon = true, Texte = "French edition 1.0: compatible, tested." };
+            if (sha == Jeu.ShaRusse) return new Examen { Bon = true, Texte = "Russian edition 1.2: compatible, tested. Its serial number is on the disc." };
+            if (sha == Jeu.ShaAnglais) return new Examen { Texte = "English edition: recognised, not seen running yet. It refuses some serial numbers: use the one from your English box." };
+            if (sha == Jeu.ShaJaponais) return new Examen { Texte = "Japanese edition: recognised, not seen running yet. It needs the number on the back of its manual." };
+            int p = exe.Length > 64 ? BitConverter.ToInt32(exe, 60) : 0;
+            if (p <= 0 || p + 6 > exe.Length || exe[0] != 'M' || exe[1] != 'Z' || exe[p] != 'P' || exe[p + 1] != 'E' || BitConverter.ToUInt16(exe, p + 4) != 0x14C) return new Examen { Texte = "The game program on this disc is not a Windows program the launcher can start." };
+            bool fenetre = System.Text.Encoding.ASCII.GetString(exe).Contains("TfmDelphiStartWindow");
+            return new Examen { Texte = "Unknown edition: you can install it, but it was never tested. " + (fenetre ? "Its start window is one the launcher knows." : "Its program is packed, so only a start can tell.") };
+        }
+
         /// <summary>Installe le jeu dans un dossier vide ou absent. cd2 vaut null pour une edition sur un seul CD.</summary>
         public static void Installer(string cd1, string cd2, string cible, string numero, Action<int> avance, bool exiger = false)
         {
@@ -149,8 +183,8 @@ namespace GladiatorsPlus
             numero = Champ(Cd.NumeroEnregistre() ? "Serial number: one is saved on this PC. Leave empty to keep it" : "Serial number, as printed on your box", 276);
             Texte("The game checks this number when it starts. The Russian disc has its own: leave this empty.", 26, 330, 660, 20, false, 12.5f, Dessin.Gris);
             etat = Texte("", 26, 352, 660, 40, false, 14, Dessin.Clair);
-            Bouton("INSTALL", 24, 400, 200, Installer);
-            if (aucunJeu) Bouton("IT IS ALREADY INSTALLED", 236, 400, 260, Montrer);
+            Bouton("INSTALL", 24, 400, 134, Installer); Bouton("CHECK CD", 160, 400, 134, () => Verifier(false));
+            if (aucunJeu) Bouton("IT IS ALREADY INSTALLED", 298, 400, 256, Montrer);
             Bouton(aucunJeu ? "EXIT" : "CANCEL", 572, 400, 128, Close);
             ou.Text = Jeu.Destination(Path.GetPathRoot(Environment.SystemDirectory));
             string l = Cd.LecteurCd1(); if (l != null) { cd1.Text = l; cd2.Text = Cd.Deuxieme(l) ?? ""; }
@@ -183,7 +217,16 @@ namespace GladiatorsPlus
                 b.Text = d.FileName;
                 if (b == cd1) { string s = Cd.Deuxieme(d.FileName); if (s != null) cd2.Text = s; }
             }
-            Dire(b == cd1 && !Cd.EstCd1(cd1.Text) ? "This does not look like disc 1 of The Gladiators." : "", Dessin.Or);
+            Verifier(true);
+        }
+
+        /// <summary>Dit si l'edition est connue et compatible, sans rien installer ni executer.</summary>
+        void Verifier(bool auto)
+        {
+            string a = cd1.Text.Trim().Trim('"'), b = cd2.Text.Trim().Trim('"');
+            if (a == "") { if (!auto) Dire("Choose disc 1 first.", Dessin.Or); return; }
+            Cd.Examen x = null;
+            Travail("Checking the disc…", () => x = Cd.Examiner(a, b == "" ? null : b), () => Dire(x.Texte, x.Bon ? Dessin.Cyan : Dessin.Or));
         }
 
         void ChoisirDossier()
@@ -206,17 +249,19 @@ namespace GladiatorsPlus
         {
             string a = cd1.Text.Trim().Trim('"'), b = cd2.Text.Trim().Trim('"'), c = ou.Text.Trim(), n = numero.Text.Trim();
             if (a == "") { Dire("Choose disc 1 first.", Dessin.Or); return; }
-            occupe = true; foreach (var x in actifs) x.Enabled = false; Dire("Reading the disc…", Dessin.Clair);
+            int der = -1;
+            Travail("Reading the disc…", () => Cd.Installer(a, b == "" ? null : b, c, n, p => { if (p != der) { der = p; BeginInvoke((Action)(() => Dire("Installing: " + p + " %", Dessin.Clair))); } }, true),
+                () => { Dossier = Path.GetFullPath(c); DialogResult = DialogResult.OK; });
+        }
+
+        void Travail(string debut, Action a, Action fin)
+        {
+            occupe = true; foreach (var x in actifs) x.Enabled = false; Dire(debut, Dessin.Clair);
             new Thread(() =>
             {
-                Thread.CurrentThread.CurrentUICulture = Programme.Anglais; Exception err = null; int der = -1;
-                try { Cd.Installer(a, b == "" ? null : b, c, n, p => { if (p != der) { der = p; BeginInvoke((Action)(() => Dire("Installing: " + p + " %", Dessin.Clair))); } }, true); } catch (Exception x) { err = x; }
-                BeginInvoke((Action)(() =>
-                {
-                    occupe = false; foreach (var x in actifs) x.Enabled = true;
-                    if (err != null) { Dire(err.Message, Dessin.Or); return; }
-                    Dossier = Path.GetFullPath(c); DialogResult = DialogResult.OK;
-                }));
+                Thread.CurrentThread.CurrentUICulture = Programme.Anglais; Exception err = null;
+                try { a(); } catch (Exception x) { err = x; }
+                BeginInvoke((Action)(() => { occupe = false; foreach (var x in actifs) x.Enabled = true; if (err != null) Dire(err.Message, Dessin.Or); else fin(); }));
             }) { IsBackground = true }.Start();
         }
 

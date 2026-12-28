@@ -212,24 +212,28 @@ namespace GladiatorsPlus
         {
             var l = Fichiers.Where(e => !e.Nom.StartsWith("unins", StringComparison.OrdinalIgnoreCase)).ToArray();
             if (l.Any(e => e.BZip)) throw new NotSupportedException("This disc is compressed in a way the launcher does not know yet. Install the game with the disc's own installer.");
-            long total = Math.Max(1, l.Sum(e => e.Taille)), fait = 0; var t = new byte[1 << 18];
+            long total = Math.Max(1, l.Sum(e => e.Taille)), fait = 0;
             foreach (var e in l)
             {
-                if (e.Dernier > parties.Length) throw new InvalidOperationException("Disc " + e.Dernier + " is missing.");
                 string f = Path.Combine(cible, e.Nom); Directory.CreateDirectory(Path.GetDirectoryName(f));
-                using (var s = new Suite(parties, e.Premier - 1, Interne + e.Debut)) using (var w = File.Create(f))
-                {
-                    var h = new byte[6]; Disque.Lire(s, h, 0, 6);
-                    if (h[0] != 'z' || h[1] != 'l' || h[2] != 'b' || h[3] != 0x1a) throw new InvalidDataException("The discs do not match each other, or the image is damaged.");
-                    uint somme = 1; long reste = e.Taille;
-                    using (var z = new DeflateStream(s, CompressionMode.Decompress))
-                        while (reste > 0)
-                        {
-                            int n = (int)Math.Min(t.Length, reste); Disque.Lire(z, t, 0, n); w.Write(t, 0, n); somme = Adler32(somme, t, n); reste -= n; fait += n; avance((int)(fait * 100 / total));
-                        }
-                    if (somme != e.Somme) throw new InvalidDataException(e.Nom + " does not match its checksum: the disc image is damaged.");
-                }
+                using (var w = File.Create(f)) Copier(e, parties, w, n => { fait += n; avance((int)(fait * 100 / total)); });
                 if (e.Date.Year > 1990) File.SetLastWriteTime(f, e.Date);
+            }
+        }
+
+        /// <summary>Decompresse un fichier du CD vers un flux et verifie sa somme.</summary>
+        public void Copier(Entree e, Disque.Fiche[] parties, Stream w, Action<int> ajoute = null)
+        {
+            if (e.BZip) throw new NotSupportedException("This disc is compressed in a way the launcher does not know yet.");
+            if (e.Dernier > parties.Length) throw new InvalidOperationException("Disc " + e.Dernier + " is missing.");
+            using (var s = new Suite(parties, e.Premier - 1, Interne + e.Debut))
+            {
+                var h = new byte[6]; Disque.Lire(s, h, 0, 6);
+                if (h[0] != 'z' || h[1] != 'l' || h[2] != 'b' || h[3] != 0x1a) throw new InvalidDataException("The discs do not match each other, or the image is damaged.");
+                uint somme = 1; long reste = e.Taille; var t = new byte[1 << 18];
+                using (var z = new DeflateStream(s, CompressionMode.Decompress))
+                    while (reste > 0) { int n = (int)Math.Min(t.Length, reste); Disque.Lire(z, t, 0, n); w.Write(t, 0, n); somme = Adler32(somme, t, n); reste -= n; if (ajoute != null) ajoute(n); }
+                if (somme != e.Somme) throw new InvalidDataException(e.Nom + " does not match its checksum: the disc image is damaged.");
             }
         }
 

@@ -91,10 +91,17 @@ namespace GladiatorsPlus
             Func<string, int, byte[]> entree2 = (nom, rang) => Octets(nom.Length + 6, "{app}\\" + nom, new byte[12], new byte[3], (byte)4, new byte[3], (byte)4, new byte[12], rang, new byte[16]);
             string cle = @"Software\Eugen Systems\The Gladiators", ru = Path.Combine(d, "ru.mdf");
             Iso(ru, false, "SETUP.EXE", exeInno(tout, Octets(System.Text.Encoding.ASCII.GetBytes("Inno Setup Setup Data (2.0.17)".PadRight(64, '\0')), BlocInno(Octets(new byte[40], entree2(Jeu.NomExe, 0), entree2("Data01.dat", 1), entree2(Jeu.NomExe, 1), cle.Length, cle, 9, "RegNumber", 7, "AB-1234", new byte[60])), BlocInno(Octets(lieu(1, 1, 0, exe, z1), lieu(1, 1, z1.Length, gros, z2))))));
+            Verifier("examen : edition inconnue signalee, sans installer", Cd.Examiner(ru, null).Texte.Contains("not a Windows program") && !Directory.Exists(Path.Combine(d, "jeu ru")));
             Verifier("CD unique : reconnu", Cd.EstCd1(ru)); string cr = Path.Combine(d, "jeu ru"); Cd.Installer(ru, null, cr, null, x => { }, true);
             Verifier("CD unique : fichiers identiques, numero du CD garde pour ce jeu", File.ReadAllBytes(Path.Combine(cr, "Data01.dat")).SequenceEqual(gros) && File.ReadAllText(Path.Combine(cr, @"_GladiatorsPlus\numero.txt")) == "AB-1234");
             Verifier("numero : celui du jeu revient", Cd.Retenu("A", "B", "B") == "A"); Verifier("numero : premier lancement, celui du PC", Cd.Retenu(null, "B", null) == "B");
             Verifier("numero : change a la main, le nouveau est garde", Cd.Retenu("A", "C", "A") == "C"); Verifier("numero : aucun", Cd.Retenu(null, null, null) == null);
+            string x3 = Path.Combine(d, "autre2.iso"); var petit = new byte[900]; petit[3] = 7; var zp = z(petit);
+            var bp = Octets("idska32", (byte)0x1a, 0, zp);
+            Iso(Path.Combine(d, "p1.iso"), false, "A.BIN", b1, "A.EXE", exeInno(new byte[0], Octets(System.Text.Encoding.ASCII.GetBytes("Inno Setup Setup Data (3.0.1)".PadRight(64, '\0')), BlocInno(Octets(new byte[40], entree(Jeu.NomExe, 0), entree("Data01.dbt", 1), new byte[60])), BlocInno(Octets(lieu(1, 1, 12, exe, z1), lieu(2, 2, 12, petit, zp))))));
+            Iso(x3, false, "A.BIN", bp);
+            Verifier("examen : bons CD ensemble", Cd.Examiner(Path.Combine(d, "p1.iso"), x3).Texte.Contains("Both discs match")); Verifier("examen : CD 2 d'une autre edition", Cd.Examiner(Path.Combine(d, "p1.iso"), Path.Combine(d, @"iso\Disk-2\CD2\IMAGE.img")).Texte.Contains("does not go with"));
+            Verifier("examen : CD 2 manquant", Cd.Examiner(Path.Combine(d, "p1.iso"), null).Texte.Contains("choose disc 2"));
             string f1 = Path.Combine(d, "faux1.iso"), f2 = Path.Combine(d, @"iso\Disk-2\CD2\IMAGE.img"); Iso(f1, false, "A.BIN", b1, "A.EXE", inst(true)); bool leve = false;
             try { Cd.Installer(f1, f2, Path.Combine(d, "abime"), null, x => { }); } catch (InvalidDataException) { leve = true; }
             Verifier("CD abime : refuse, rien ne reste", leve && !Directory.GetDirectories(d, "abime*").Any());

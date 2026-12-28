@@ -39,6 +39,9 @@ stream that can go on to the next disc. Raw images have 2352-byte sectors, with 
 All seven files of each edition were compared with a normal installation: identical.
 The installer's serial number test is not reproduced; the game does its own at each start.
 
+`Cd.Examiner` checks a disc without installing: it unpacks the game program in memory, compares its SHA-256 with the known editions,
+and reads the small files of disc 2 to make sure it belongs with disc 1. An unknown program is only described, never run.
+
 The Japanese discs (Natsume, October 2003) use the same format. The Russian CD (Russobit-M, August 2003) uses Inno Setup 2.0.17 in a
 single exe that also holds the data; its installer writes a serial number of its own to the registry, read here from the same entry.
 The setup data is found through `Inno` + address at 0x30 of the exe, then the `rDlPtS02` address table.

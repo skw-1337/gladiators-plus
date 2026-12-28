@@ -40,7 +40,7 @@ namespace GladiatorsPlus
         public const string Sha100 = "4364B89CD7BA216AA19621410CAF2F64235FE472973CDAA83A827E78B8A37C70";
         public const string Sha110 = "CE57D9E930561C3B06494025A4E21C0CE457EB0B291AA0225CAD52520E57D84E";   // 1.1 francais
         public const string Sha120 = "043424E5DD6B57B59C5AD2B8236D8796A05B8951AC00C8A8B00FCE45BF717ADC";   // 1.2 francais : verifie le numero de serie plus severement
-        const string ShaAnglais = "7C989AA26393249684095B1F75A260F5F66F55FB3A278B1487A8E189FACAA77B";   // disque anglais, sans patch
+        public const string ShaAnglais = "7C989AA26393249684095B1F75A260F5F66F55FB3A278B1487A8E189FACAA77B";   // disque anglais, sans patch
         public const string ShaRusse = "CA6DED0785C3F4EB17BF0760C69F29126214C57D85C11C3D70E6F78FAF5BDB58", ShaJaponais = "FF07337D35696AEE2E2ECE9020B17F5E5777B571736ED128787192C4DE37A652";   // Russobit-M 2003 (1.2.0), Natsume 2003
         const string Desinstallation = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\The Gladiators_is1";
 
