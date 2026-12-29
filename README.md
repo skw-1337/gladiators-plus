@@ -93,9 +93,9 @@ own checksums. The window also opens by itself when no game is found.
 ## Windows warning
 
 Windows or your antivirus may warn you about this program. It is new, few people have downloaded it yet, and it is not signed,
-because a signing certificate costs money every year. Version 0.8.0 was flagged by Windows Defender as `Trojan:Win32/Wacatac.H!ml`;
-names ending in `!ml` come from an automatic guess, not from a known virus. Version 0.8.1 was reorganised to be easier to check:
-the file the game needs is now visible in the ZIP instead of being stored inside the launcher.
+because a signing certificate costs money every year. Version 0.8.0 was flagged by Windows Defender as `Trojan:Win32/Wacatac.H!ml`.
+I believe it is a false positive: names ending in `!ml` come from an automatic guess. The launcher was then reorganised to be easier
+to check: the file the game needs is now visible in the ZIP instead of being stored inside the launcher.
 
 You do not have to take our word for it:
 
