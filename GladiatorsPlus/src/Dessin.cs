@@ -20,11 +20,25 @@ namespace GladiatorsPlus
 
         public static PointF[] P(params float[] v) { return Enumerable.Range(0, v.Length / 2).Select(i => new PointF(v[2 * i], v[2 * i + 1])).ToArray(); }
 
+        /// <summary>Pour les tests : appele avec chaque texte qui ne tient pas dans sa place.</summary>
+        public static Action<string> TexteCoupe = null;
+
         public static void Ecrire(Graphics g, string t, Font f, Color c, RectangleF r, StringAlignment h = StringAlignment.Near, StringAlignment v = StringAlignment.Near, bool ajuste = false)
         {
             if (ajuste)   // une ligne : retrecit jusqu'a tenir dans la largeur
                 for (float t2 = f.Size; t2 > 10 && g.MeasureString(t, f).Width > r.Width; ) { t2 -= 1; f = new Font(f.FontFamily, t2, f.Style, GraphicsUnit.Pixel); }
-            using (var b = new SolidBrush(c)) using (var s = new StringFormat { Alignment = h, LineAlignment = v, Trimming = StringTrimming.EllipsisWord }) g.DrawString(t, f, b, r, s);
+            using (var b = new SolidBrush(c)) using (var s = new StringFormat { Alignment = h, LineAlignment = v, Trimming = StringTrimming.EllipsisWord })
+            {
+                if (TexteCoupe != null) { int n, l; g.MeasureString(t, f, r.Size, s, out n, out l); if (n < t.TrimEnd().Length || g.MeasureString(t, f, new SizeF(r.Width, 5000), s).Height > r.Height + 4) TexteCoupe(t); }
+                g.DrawString(t, f, b, r, s);
+            }
+        }
+
+        /// <summary>Zone de texte dans une image : Windows ne la dessine pas tant que la fenetre est cachee.</summary>
+        public static void Champ(Graphics g, System.Windows.Forms.TextBox t)
+        {
+            using (var b = new SolidBrush(t.BackColor)) g.FillRectangle(b, t.Bounds);
+            System.Windows.Forms.TextRenderer.DrawText(g, t.Text, t.Font, Rectangle.Inflate(t.Bounds, -3, -2), t.ForeColor, System.Windows.Forms.TextFormatFlags.NoPrefix | System.Windows.Forms.TextFormatFlags.Left);
         }
 
         /// <summary>Plaque aux coins haut-gauche et bas-droit coupes.</summary>

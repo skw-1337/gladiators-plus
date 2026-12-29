@@ -17,7 +17,10 @@ namespace GladiatorsPlus
     class Fenetre : Form
     {
         const int L = 1000, H = 620;
-        enum Vue { Accueil, Reglages, Fichiers, Correctifs, Versions }
+        enum Vue { Accueil, Reglages, Fichiers, Correctifs, Versions, Sauvegardes, Controle, Rapport }
+
+        /// <summary>Pour les tests et les images : echelle imposee (1 = 96 points par pouce).</summary>
+        public static float EchelleForcee = 0;
 
         /// <summary>Zone cliquable, en coordonnees logiques (1000 x 620).</summary>
         class Zone { public RectangleF R; public Action Clic, Retour; public Action<Graphics, bool> Dessin; public bool Active = true; }
@@ -29,6 +32,9 @@ namespace GladiatorsPlus
         Option[] Options { get { return vue == Vue.Reglages ? affichage : vue == Vue.Correctifs ? correctifs : new Option[0]; } }
         readonly TextBox journal = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, Visible = false, TabStop = false };
         int survol = -1; Vue vue; bool occupe; EtatVersion version; string statut = ""; Color couleur = Dessin.Gris;
+        readonly TextBox texteRapport = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, BorderStyle = BorderStyle.None, Visible = false, TabStop = false };
+        List<Sauvegardes.Copie> copies = new List<Sauvegardes.Copie>(); List<Sauvegardes.Fichier> presentes = new List<Sauvegardes.Fichier>(); int pageCopies; string alerteCopie;
+        const int CopiesParPage = 5; List<Constat> constats; string fichierRapport;
         MiseAJour.Resultat maj = new MiseAJour.Resultat { Etat = MiseAJour.Etat.Desactivee }; RectangleF zoneMaj; bool surMaj;
 
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -37,7 +43,7 @@ namespace GladiatorsPlus
         public Fenetre(Jeu j, bool direct)
         {
             jeu = j; this.direct = direct; r = Reglages.Charger(jeu.FichierReglages);
-            using (var g = CreateGraphics()) k = Math.Min(g.DpiX / 96f, Math.Min(Screen.PrimaryScreen.WorkingArea.Width / (float)L, Screen.PrimaryScreen.WorkingArea.Height / (float)H));
+            using (var g = CreateGraphics()) k = EchelleForcee > 0 ? EchelleForcee : Math.Min(g.DpiX / 96f, Math.Min(Screen.PrimaryScreen.WorkingArea.Width / (float)L, Screen.PrimaryScreen.WorkingArea.Height / (float)H));
             Text = "Gladiators Plus"; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size((int)(L * k), (int)(H * k)); BackColor = Dessin.Noir; KeyPreview = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
@@ -47,6 +53,7 @@ namespace GladiatorsPlus
             affichage = new[]
             {
                 Choix("SCREEN", "Borderless keeps Alt+Tab instant.", () => r.Affichage, v => r.Affichage = v, "bordure", "Borderless full screen", "exclusif", "Exclusive full screen", "fenetre", "Window"),
+                Choix("PICTURE", "Sets the next three lines at once. Custom is your own mix: it is kept when you try the others.", () => r.Pret, v => r.Pret = v, "leger", "Light PC", "equilibre", "Balanced", "beau", "Best", "perso", "Custom"),
                 Choix("RENDERING", "How finely each frame is drawn, whatever the game's resolution.", () => r.Rendu, v => r.Rendu = v, "unforced", "Game resolution", "2x", "2x game resolution", "3x", "3x game resolution", "max", "Full screen detail"),
                 Choix("ANTIALIASING", "Smooths jagged edges.", () => r.Antialiasing, v => r.Antialiasing = v, "off", "Off", "2x", "2x", "4x", "4x", "8x", "8x"),
                 Choix("TEXTURES", "Keeps the ground sharp in the distance.", () => r.Anisotrope.ToString(), v => r.Anisotrope = int.Parse(v), "1", "Game default", "4", "4x anisotropic", "8", "8x anisotropic", "16", "16x anisotropic"),
@@ -63,7 +70,8 @@ namespace GladiatorsPlus
             };
 
             journal.BackColor = Color.FromArgb(14, 16, 20); journal.ForeColor = Color.FromArgb(190, 196, 206); journal.Font = new Font("Consolas", 12 * k, GraphicsUnit.Pixel);
-            journal.SetBounds((int)(52 * k), (int)(376 * k), (int)(516 * k), (int)(150 * k)); Controls.Add(journal);
+            journal.SetBounds((int)(52 * k), (int)(394 * k), (int)(516 * k), (int)(134 * k)); Controls.Add(journal);
+            texteRapport.BackColor = journal.BackColor; texteRapport.ForeColor = journal.ForeColor; texteRapport.Font = journal.Font; texteRapport.SetBounds((int)(52 * k), (int)(268 * k), (int)(516 * k), (int)(214 * k)); Controls.Add(texteRapport);
             if (Journal.Fichier != null && File.Exists(Journal.Fichier)) try { journal.Lines = File.ReadAllLines(Journal.Fichier).Reverse().Take(200).Reverse().ToArray(); } catch { }
             Journal.Ligne += l => SurFenetre(() => journal.AppendText((journal.TextLength > 0 && !journal.Text.EndsWith("\n") ? "\r\n" : "") + l + "\r\n"));
             Actualiser();
@@ -104,9 +112,11 @@ namespace GladiatorsPlus
             Bouton(662, 170, 290, 62, "LOCAL NETWORK", "Host or join on your network", pret, false, () => Jouer("reseau"));
             Bouton(662, 244, 290, 62, "INTERNET", "The game's own online menu", pret, false, () => Jouer("internet"));
             Bouton(662, 318, 290, 62, "GAME OPTIONS", "Original window: video, sound", pret, false, () => Jouer("menu"));
-            Bouton(662, 408, 140, 40, "FIXES", null, true, vue == Vue.Correctifs, () => Aller(vue == Vue.Correctifs ? Vue.Accueil : Vue.Correctifs));
-            Bouton(812, 408, 140, 40, "DISPLAY", null, true, vue == Vue.Reglages, () => Aller(vue == Vue.Reglages ? Vue.Accueil : Vue.Reglages));
-            Bouton(662, 460, 290, 40, "FILES AND LOG", null, true, vue == Vue.Fichiers, () => Aller(vue == Vue.Fichiers ? Vue.Accueil : Vue.Fichiers));
+            Bouton(662, 408, 88, 40, "FIXES", null, true, vue == Vue.Correctifs, () => Aller(vue == Vue.Correctifs ? Vue.Accueil : Vue.Correctifs));
+            Bouton(760, 408, 98, 40, "DISPLAY", null, true, vue == Vue.Reglages, () => Aller(vue == Vue.Reglages ? Vue.Accueil : Vue.Reglages));
+            Bouton(868, 408, 84, 40, "SAVES", null, true, vue == Vue.Sauvegardes, () => { if (vue == Vue.Sauvegardes) Aller(Vue.Accueil); else OuvrirSauvegardes(); });
+            Bouton(662, 460, 124, 40, "CHECK ALL", null, !occupe, vue == Vue.Controle, () => { if (vue == Vue.Controle) Aller(Vue.Accueil); else Controler(null); });
+            Bouton(796, 460, 156, 40, "FILES AND LOG", null, true, vue == Vue.Fichiers || vue == Vue.Rapport, () => Aller(vue == Vue.Fichiers ? Vue.Accueil : Vue.Fichiers));
             Bouton(620, 512, 170, 40, "INSTALL FROM CD", null, !occupe, false, InstallerJeu);
             Bouton(800, 512, 90, 40, "EXIT", null, true, false, Close);
 
@@ -133,8 +143,8 @@ namespace GladiatorsPlus
                     var o = liste[i]; var z = new Zone { R = new RectangleF(48, haut + i * 35, 524, 33) };
                     Action<int> tourner = d =>
                     {
-                        int n = o.Cles.Length, a = Array.IndexOf(o.Cles, o.Lire());
-                        o.Ecrire(o.Cles[((a < 0 ? 0 : a) + d + n) % n]);
+                        int n = o.Cles.Length, a = Math.Max(0, Array.IndexOf(o.Cles, o.Lire()));
+                        for (int e = 0; e < n; e++) { a = (a + d + n) % n; o.Ecrire(o.Cles[a]); if (o.Lire() == o.Cles[a]) break; }   // "Custom" est saute tant qu'il n'y en a pas
                         if (jeu.Inscriptible) try { r.Enregistrer(jeu.FichierReglages); } catch (Exception x) { Erreur(x); }
                         Invalidate();
                     };
@@ -156,15 +166,35 @@ namespace GladiatorsPlus
                 }
             if (vue == Vue.Fichiers)
             {
-                Bouton(228, 318, 164, 40, "CHANGE FOLDER", null, !occupe, false, ChangerJeu);
-                Bouton(52, 318, 164, 40, "OPEN FOLDER", null, true, false, () => Process.Start("explorer.exe", "\"" + jeu.Dossier + "\""));
-                Bouton(404, 318, 164, 40, "REMOVE FILES", null, pret, false, () =>
+                Bouton(228, 306, 164, 36, "CHANGE FOLDER", null, !occupe, false, ChangerJeu);
+                Bouton(52, 306, 164, 36, "OPEN FOLDER", null, true, false, () => Process.Start("explorer.exe", "\"" + jeu.Dossier + "\""));
+                Bouton(404, 306, 164, 36, "REMOVE FILES", null, pret, false, () =>
                 {
                     try { jeu.Restaurer(); Dire("Removed. They come back at the next launch from here.", Dessin.Clair); } catch (Exception x) { Erreur(x); }
                 });
+                Bouton(52, 350, 516, 36, "REPORT A PROBLEM", null, !occupe, false, FaireRapport);
+            }
+            if (vue == Vue.Rapport)
+            {
+                Bouton(52, 492, 130, 38, "COPY TEXT", null, true, false, () => { try { Clipboard.SetText(texteRapport.Text); Dire("Copied. You can paste it in your message.", Dessin.Cyan); } catch (ExternalException) { Dire("Windows did not allow the copy. Use SHOW THE FILE.", Dessin.Or); } });
+                Bouton(194, 492, 160, 38, "SHOW THE FILE", null, fichierRapport != null, false, () => Process.Start("explorer.exe", "/select,\"" + fichierRapport + "\""));
+                Bouton(366, 492, 202, 38, "OPEN GITHUB ISSUES", null, true, false, () => Process.Start(Rapport.Page));
+            }
+            if (vue == Vue.Sauvegardes)
+            {
+                var l = copies.Skip(pageCopies * CopiesParPage).Take(CopiesParPage).ToList();
+                for (int n = 0; n < l.Count; n++) { var c = l[n]; if (!Sauvegardes.Pareil(c.Fichiers, presentes)) Bouton(438, 285 + n * 40, 130, 32, "GO BACK", null, pret, false, () => RevenirA(c)); }
+                Bouton(52, 494, 130, 36, "COPY NOW", null, pret && presentes.Count > 0, false, () => { string m = null; Travail(() => { m = Sauves.Garder("Made by you") == null ? "Nothing changed since the last copy." : "Your saves are copied."; }, () => { OuvrirSauvegardes(); Dire(m, Dessin.Cyan); }); });
+                Bouton(194, 494, 130, 36, "OPEN FOLDER", null, copies.Count > 0, false, () => Process.Start("explorer.exe", "\"" + Sauves.Racine + "\""));
+                if (copies.Count > CopiesParPage) { Bouton(336, 494, 110, 36, "NEWER", null, pageCopies > 0, false, () => { pageCopies--; Construire(); }); Bouton(458, 494, 110, 36, "OLDER", null, (pageCopies + 1) * CopiesParPage < copies.Count, false, () => { pageCopies++; Construire(); }); }
+            }
+            if (vue == Vue.Controle && constats != null)
+            {
+                Bouton(52, 494, 160, 36, "REPAIR", null, pret && constats.Any(c => c.Reparer != null), false, Reparer);
+                Bouton(224, 494, 160, 36, "CHECK AGAIN", null, !occupe, false, () => Controler(null));
             }
             if (survol >= zones.Count) survol = -1;
-            journal.Visible = vue == Vue.Fichiers;
+            journal.Visible = vue == Vue.Fichiers; texteRapport.Visible = vue == Vue.Rapport;
             Invalidate();
         }
 
@@ -186,7 +216,7 @@ namespace GladiatorsPlus
                 var q = new RectangleF(36, 168, 548, 374);
                 using (var b = new SolidBrush(Color.FromArgb(226, 14, 16, 20))) g.FillPolygon(b, Dessin.Plaque(q, 18));
                 using (var p = new Pen(Dessin.Ombre, 3)) g.DrawPolygon(p, Dessin.Plaque(q, 18));
-                using (var f = Dessin.Gros(24)) Dessin.Ecrire(g, vue == Vue.Reglages ? "DISPLAY" : vue == Vue.Correctifs ? "UNOFFICIAL PATCH" : vue == Vue.Versions ? "VERSIONS" : "FILES AND LOG", f, Dessin.Cyan, new RectangleF(60, 178, 400, 34));
+                using (var f = Dessin.Gros(24)) Dessin.Ecrire(g, vue == Vue.Reglages ? "DISPLAY" : vue == Vue.Correctifs ? "UNOFFICIAL PATCH" : vue == Vue.Versions ? "VERSIONS" : vue == Vue.Sauvegardes ? "SAVES" : vue == Vue.Controle ? "CHECK EVERYTHING" : vue == Vue.Rapport ? "REPORT A PROBLEM" : "FILES AND LOG", f, Dessin.Cyan, new RectangleF(60, 178, 400, 34));
                 if (vue == Vue.Correctifs) using (var f = Dessin.Texte(13.5f))
                 {
                     Dessin.Ecrire(g, "For every version of the game: 1.0, 1.1 and 1.2. The fixes work in memory: no original game file is changed, and each one can be turned off here. Changes apply at the next start of the game.", f, Dessin.Clair, new RectangleF(60, 216, 500, 78));
@@ -202,8 +232,12 @@ namespace GladiatorsPlus
                         using (var f = Dessin.Texte(12.5f)) Dessin.Ecrire(g, (ev.Actuel ? "In use. " : "") + (ev.Marche > 0 ? "Started on this PC." : ev.Marche < 0 ? "Did not start on this PC." : "Not tried yet."), f, ev.Marche < 0 ? Dessin.Or : Dessin.Gris, new RectangleF(60, y + 19, 350, 18));
                     }
                 }
+                if (vue == Vue.Rapport) using (var f = Dessin.Texte(13.5f))
+                    Dessin.Ecrire(g, "Saved on your PC only: nothing is sent. Your name, folders and serial number are removed. For help, paste it in a message on GitHub.", f, Dessin.Clair, new RectangleF(52, 214, 516, 46));
+                if (vue == Vue.Sauvegardes) DessinerSauvegardes(g);
+                if (vue == Vue.Controle) DessinerControle(g);
                 if (vue == Vue.Fichiers) using (var f = Dessin.Texte(13.5f))
-                    Dessin.Ecrire(g, "d3drm.dll: no longer part of Windows, the game crashes without it. This replacement also prevents a random crash and a long black screen at start.\nD3D8.dll, dgVoodoo.conf: Direct3D 8 drawn with Direct3D 11.\nNo original game file is changed.", f, Dessin.Clair, new RectangleF(52, 216, 516, 98));
+                    Dessin.Ecrire(g, "d3drm.dll: no longer part of Windows, the game crashes without it. This replacement also prevents a random crash and a long black screen at start.\nD3D8.dll, dgVoodoo.conf: Direct3D 8 drawn with Direct3D 11.\nNo original game file is changed.", f, Dessin.Clair, new RectangleF(52, 212, 516, 92));
             }
             Dessin.Logo(g, 44, 34);
             for (int i = 0; i < zones.Count; i++) if (i != survol) zones[i].Dessin(g, false);
@@ -214,6 +248,31 @@ namespace GladiatorsPlus
             using (var f = Dessin.Texte(14)) Dessin.Ecrire(g, bas, f, c, new RectangleF(44, 554, 540, 44), StringAlignment.Near, StringAlignment.Center);
             Indicateur(g);
             using (var p = new Pen(Dessin.Ombre, 4)) g.DrawPolygon(p, Dessin.Plaque(new RectangleF(1, 1, L - 2, H - 2), 34));
+        }
+
+        void DessinerSauvegardes(Graphics g)
+        {
+            using (var f = Dessin.Texte(13.5f)) Dessin.Ecrire(g, "Your saves are copied before each start, when they have changed. The last " + Sauvegardes.Maximum + " copies are kept. Going back copies your current saves first, so you can always change your mind.", f, Dessin.Clair, new RectangleF(52, 214, 516, 62));
+            var l = copies.Skip(pageCopies * CopiesParPage).Take(CopiesParPage).ToList();
+            if (l.Count == 0) using (var f = Dessin.Texte(15)) Dessin.Ecrire(g, presentes.Count == 0 ? "No save found in this game folder yet." : "No copy yet. The first one is made the next time you play.", f, Dessin.Gris, new RectangleF(52, 300, 516, 40));
+            for (int n = 0; n < l.Count; n++)
+            {
+                var c = l[n]; float y = 282 + n * 40; bool meme = Sauvegardes.Pareil(c.Fichiers, presentes); int parties = c.Fichiers.Count(x => x.Nom.EndsWith(".sav", StringComparison.OrdinalIgnoreCase));
+                using (var f = Dessin.Gros(18)) Dessin.Ecrire(g, c.Date.ToString("d MMMM yyyy, HH:mm", Programme.Anglais).ToUpperInvariant(), f, meme ? Dessin.Cyan : Dessin.Clair, new RectangleF(52, y - 2, 370, 24));
+                using (var f = Dessin.Texte(12.5f)) Dessin.Ecrire(g, (meme ? "Same as now. " : "") + c.Raison + ". Progress" + (parties == 0 ? "" : parties == 1 ? " and 1 saved game" : " and " + parties + " saved games") + ", " + Math.Max(1, c.Taille / 1024) + " KB.", f, Dessin.Gris, new RectangleF(52, y + 19, 380, 18));
+            }
+        }
+
+        void DessinerControle(Graphics g)
+        {
+            if (constats == null) { using (var f = Dessin.Texte(15)) Dessin.Ecrire(g, "Checking…", f, Dessin.Clair, new RectangleF(52, 230, 516, 30)); return; }
+            for (int n = 0; n < constats.Count; n++)
+            {
+                var c = constats[n]; float y = 216 + n * 34; var teinte = c.Bon ? Color.FromArgb(70, 210, 110) : Color.FromArgb(255, 92, 80);
+                using (var b = new SolidBrush(Color.FromArgb(60, teinte))) g.FillEllipse(b, 50, y + 7, 18, 18); using (var b = new SolidBrush(teinte)) g.FillEllipse(b, 54, y + 11, 10, 10);
+                using (var f = Dessin.Gros(17)) Dessin.Ecrire(g, c.Nom, f, Dessin.Clair, new RectangleF(76, y, 130, 32), StringAlignment.Near, StringAlignment.Center);
+                using (var f = Dessin.Texte(12.5f)) Dessin.Ecrire(g, c.Texte, f, c.Bon ? Dessin.Gris : Dessin.Clair, new RectangleF(206, y - 2, 366, 36), StringAlignment.Near, StringAlignment.Center);
+            }
         }
 
         void Version(Graphics g)
@@ -297,6 +356,7 @@ namespace GladiatorsPlus
 
         void Actualiser()
         {
+            try { if (jeu.Inscriptible) Sauves.Reprendre(); } catch (Exception x) { Journal.Note("Saves: {0}", x.Message); }
             try { jeu.Reprendre(); jeu.Memoriser(r); } catch (Exception x) { Journal.Note("Version not saved: {0}", x.Message); }
             try { version = jeu.Version(r); }
             catch (Exception x) { version = new EtatVersion { Niveau = Niveau.Inconnu, Titre = "Version not readable", Conseil = x.Message }; }
@@ -342,6 +402,52 @@ namespace GladiatorsPlus
             Changer(() => jeu.Passer(e, r), "Done: the game is now on " + e.Nom + ". The other version is kept.");
         }
 
+        Sauvegardes Sauves { get { return new Sauvegardes(jeu.Dossier); } }
+
+        void OuvrirSauvegardes()
+        {
+            try { copies = Sauves.Liste(); presentes = Sauves.Presentes(); } catch (Exception x) { Erreur(x); }
+            pageCopies = 0; Aller(Vue.Sauvegardes);
+        }
+
+        void RevenirA(Sauvegardes.Copie c)
+        {
+            Travail(() => Sauves.Revenir(c), () => { OuvrirSauvegardes(); Dire("Done. Your previous saves are at the top of the list.", Dessin.Cyan); });
+        }
+
+        List<Constat> Examiner() { return Controle.Examiner(jeu, version, Jeu.DirectPlayPresent, Cd.DisquePresent(), Cd.NumeroPour(jeu.Reserve)); }
+
+        /// <summary>Verifie tout en arriere-plan (un lecteur de CD peut etre lent), puis dit "fait" s'il y a quelque chose a dire.</summary>
+        void Controler(string fait)
+        {
+            constats = null; vue = Vue.Controle; List<Constat> l = null;
+            Travail(() => l = Examiner(), () =>
+            {
+                constats = l; int n = l.Count(c => !c.Bon); Construire();
+                Dire((fait == null ? "" : fait + " ") + (n == 0 ? "Everything is fine. You can play." : n == 1 ? "One thing to look at." : n + " things to look at."), n == 0 ? Dessin.Cyan : Dessin.Or);
+            });
+        }
+
+        void Reparer()
+        {
+            if (Jeu.EnCours()) { Dire("Close the game first.", Dessin.Or); return; }
+            var l = constats.Where(c => c.Reparer != null).ToList(); bool cd = l.Any(c => c.Nom == Controle.Disque); var rates = new List<string>();
+            Travail(() =>
+            {
+                foreach (var c in l) try { c.Reparer(t => SurFenetre(() => Dire(t, Dessin.Clair))); } catch (Exception x) { Journal.Note("Repair of {0} failed: {1}", c.Nom, x.Message); rates.Add(x.Message); }
+            }, () =>
+            {
+                if (cd) using (var a = new AideDisque(jeu.Reserve, false)) a.ShowDialog(this);
+                Controler(rates.Count > 0 ? rates[0] : null);
+            });
+        }
+
+        void FaireRapport()
+        {
+            string t = null, f = null;
+            Travail(() => { t = Rapport.Texte(jeu, r, version, Examiner()); f = Rapport.Enregistrer(jeu, t); }, () => { texteRapport.Text = t; fichierRapport = f; Aller(Vue.Rapport); Dire("Report ready. It stays on your PC.", Dessin.Cyan); });
+        }
+
         /// <summary>Plusieurs installations, ou jeu deplace : l'utilisateur montre le bon dossier.</summary>
         void ChangerJeu()
         {
@@ -383,24 +489,34 @@ namespace GladiatorsPlus
         {
             if (occupe) return;
             if (Jeu.EnCours()) { Dire("The game is already running.", Dessin.Or); return; }
-            r.Mode = mode; Process p = null;
+            r.Mode = mode; Process p = null; alerteCopie = null;
             Travail(() =>
             {
                 r.Enregistrer(jeu.FichierReglages);
                 jeu.Preparer(r, t => SurFenetre(() => Dire(t, Dessin.Clair)));
                 Cd.RemettreNumero(jeu.Reserve);
-                Cd.Presenter(jeu.Reserve);
+                Sauves.Reprendre();
+                try { Sauves.Garder("Before a start"); }
+                catch (Exception x) { if (!(x is IOException || x is UnauthorizedAccessException)) throw; alerteCopie = " Your saves were not copied: " + x.Message; Journal.Note("Saves not copied: {0}", x.Message); }
+                SurFenetre(() => Dire("Looking for the game disc…", Dessin.Clair));
+                if (!Cd.Presenter(jeu.Reserve))
+                {
+                    var choix = DialogResult.Cancel;
+                    Invoke((Action)(() => { using (var a = new AideDisque(jeu.Reserve, true)) choix = a.ShowDialog(this); }));
+                    if (choix != DialogResult.OK && choix != DialogResult.Ignore) throw new OperationCanceledException("Not started. The game asks for its last CD.");
+                }
                 SurFenetre(() => Dire("Starting the game… It can take up to 30 seconds.", Dessin.Clair));
                 p = jeu.Lancer(r);
                 jeu.Suivre(p, r);
                 if (jeu.Demarre) jeu.Memoriser(r, 1);
-                SurFenetre(() => Dire("The game is running.", Dessin.Clair));
+                SurFenetre(() => Dire("The game is running." + alerteCopie, alerteCopie == null ? Dessin.Clair : Dessin.Or));
                 jeu.Surveiller(p, r);
                 Journal.Note("Game closed, code 0x{0:X8}", p.ExitCode);
                 if (!jeu.Demarre && (jeu.NumeroRefuse || p.ExitCode != 0)) jeu.Memoriser(r, -1);
             }, () =>
             {
-                if (direct && p.ExitCode == 0) { Close(); return; }
+                if (alerteCopie != null) Dire(alerteCopie.Trim(), Dessin.Or);
+                if (direct && alerteCopie == null && p.ExitCode == 0) { Close(); return; }
                 if (!jeu.Demarre && (jeu.NumeroRefuse || p.ExitCode != 0))
                 {
                     Aller(Vue.Accueil);
@@ -418,15 +534,19 @@ namespace GladiatorsPlus
                 Thread.CurrentThread.CurrentUICulture = Programme.Anglais;
                 Exception err = null;
                 try { a(); } catch (Exception x) { err = x; }
-                SurFenetre(() => { occupe = false; Actualiser(); if (err != null) Erreur(err); else if (fin != null) fin(); });
+                SurFenetre(() => { occupe = false; Actualiser(); if (err is OperationCanceledException) Dire(err.Message, Dessin.Or); else if (err != null) Erreur(err); else if (fin != null) fin(); });
             }) { IsBackground = true }.Start();
         }
 
         /// <summary>Rendu de la fenetre dans un fichier (documentation, verification) ; ne lance rien.</summary>
         public void Capturer(string f, int page)
         {
-            Aller((Vue)Math.Max(0, Math.Min(4, page))); survol = Options.Length > 0 ? zones.Count - Options.Length : 0;
-            using (var b = new Bitmap(ClientSize.Width, ClientSize.Height)) { DrawToBitmap(b, new Rectangle(Point.Empty, ClientSize)); b.Save(f, ImageFormat.Png); }
+            var v = (Vue)Math.Max(0, Math.Min(7, page));
+            if (v == Vue.Controle) constats = Examiner();
+            if (v == Vue.Rapport) { texteRapport.Text = Rapport.Texte(jeu, r, version, Examiner()); fichierRapport = ""; }
+            if (v == Vue.Sauvegardes) OuvrirSauvegardes(); else Aller(v);
+            survol = Options.Length > 0 ? zones.Count - Options.Length : 0;
+            using (var b = new Bitmap(ClientSize.Width, ClientSize.Height)) { DrawToBitmap(b, new Rectangle(Point.Empty, ClientSize)); using (var g = Graphics.FromImage(b)) { if (vue == Vue.Fichiers) Dessin.Champ(g, journal); if (vue == Vue.Rapport) Dessin.Champ(g, texteRapport); } b.Save(f, ImageFormat.Png); }
         }
     }
 }

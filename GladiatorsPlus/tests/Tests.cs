@@ -21,8 +21,142 @@ namespace GladiatorsPlus
         [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr h, string n);
         static bool Proche(V a, float x, float y, float z) { return Math.Abs(a.X - x) < 1e-5 && Math.Abs(a.Y - y) < 1e-5 && Math.Abs(a.Z - z) < 1e-5; }
 
-        static int Main()
+        static void Ecrit(string f, string t) { Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f, t); }
+        static string Lu(string d, string n) { string f = Path.Combine(d, n); return File.Exists(f) ? File.ReadAllText(f) : null; }
+
+        /// <summary>Processus lance par le test des coupures : s'arrete net a l'etape demandee, comme une coupure de courant.</summary>
+        static int Coupure(string d, string quoi, int n)
         {
+            var s = new Sauvegardes(d) { EnCours = () => false }; s.Etape = x => { if (n-- == 0) System.Diagnostics.Process.GetCurrentProcess().Kill(); };
+            if (quoi == "garder") s.Garder("test"); else s.Revenir(s.Liste().Last());
+            return 7;   // toutes les etapes sont passees
+        }
+        static int Couper(string d, string quoi, int n)
+        {
+            using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "/coupure \"" + d + "\" " + quoi + " " + n) { UseShellExecute = false, CreateNoWindow = true })) { p.WaitForExit(); return p.ExitCode; }
+        }
+
+        static void Sauver(string racine)
+        {
+            string d = Path.Combine(racine, "parties"), partie = @"Data\Save\Save_1.sav"; Ecrit(Path.Combine(d, "dataGameStat.dct"), "progression 1"); Ecrit(Path.Combine(d, "dataCfg.dct"), "options 1"); Ecrit(Path.Combine(d, partie), "partie 1"); Ecrit(Path.Combine(d, "Data01.dat"), "jeu"); Ecrit(Path.Combine(d, "a.save"), "autre");
+            var s = new Sauvegardes(d) { EnCours = () => false };
+            Verifier("sauvegardes : les bons fichiers", s.Presentes().Select(x => x.Nom).SequenceEqual(new[] { "dataCfg.dct", "dataGameStat.dct", partie }));
+            var c1 = s.Garder("Before a start"); Verifier("premiere copie complete", c1 != null && s.Liste().Count == 1 && s.Intacte(s.Liste()[0]) && Lu(c1.Dossier, partie) == "partie 1");
+            Verifier("rien n'a change : pas de nouvelle copie", s.Garder("x") == null && s.Liste().Count == 1);
+            Ecrit(Path.Combine(d, "dataGameStat.dct"), "progression 2"); Ecrit(Path.Combine(d, partie), "partie 2"); Ecrit(Path.Combine(d, @"Data\Save\Save_2.sav"), "neuve");
+            Verifier("changement : copie", s.Garder("x") != null && s.Liste().Count == 2);
+            Ecrit(Path.Combine(d, "dataGameStat.dct"), "progression 3");
+            s.Revenir(s.Liste().Last());
+            Verifier("retour : anciennes sauvegardes revenues, la neuve reste", Lu(d, "dataGameStat.dct") == "progression 1" && Lu(d, partie) == "partie 1" && Lu(d, @"Data\Save\Save_2.sav") == "neuve");
+            Verifier("retour : l'etat d'avant est copie d'abord", s.Liste().Count == 3 && Lu(s.Liste()[0].Dossier, "dataGameStat.dct") == "progression 3" && s.Intacte(s.Liste()[0]));
+            s.Revenir(s.Liste()[0]); Verifier("retour annule : tout est revenu", Lu(d, "dataGameStat.dct") == "progression 3" && Lu(d, partie) == "partie 2");
+            Verifier("aucun reste provisoire", !Directory.GetFiles(d, "*.gp-new", SearchOption.AllDirectories).Any() && !File.Exists(Path.Combine(s.Racine, "restore.txt")));
+            var ab = s.Liste().Last(); Ecrit(Path.Combine(ab.Dossier, partie), "abimee"); int nb = s.Liste().Count;
+            Verifier("copie abimee : refusee, rien ne change", Refuse(() => s.Revenir(ab)) && Lu(d, partie) == "partie 2" && s.Liste().Count == nb); Ecrit(Path.Combine(ab.Dossier, partie), "partie 1");
+            Ecrit(Path.Combine(s.Racine, @"incomplete\list.txt"), "Gladiators Plus saves 1|5|x\r\nabc"); Verifier("copie incomplete : ignoree, pas effacee", s.Liste().Count == nb && Directory.Exists(Path.Combine(s.Racine, "incomplete")));
+            Ecrit(Path.Combine(s.Racine, @"piege\list.txt"), "Gladiators Plus saves 1|5|x\r\nAA|1|5|..\\..\\x\r\nend|1"); Verifier("copie qui sort du dossier : ignoree", s.Liste().Count == nb);
+            s.EnCours = () => true; Verifier("jeu ouvert : retour refuse", Refuse(() => s.Revenir(s.Liste()[0]))); s.EnCours = () => false;
+            using (File.Open(Path.Combine(d, partie), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { bool leve = false; try { s.Garder("x", true); } catch (IOException) { leve = true; } Verifier("sauvegarde verrouillee : erreur dite, copies gardees", leve && s.Liste().Count == nb); }
+            File.SetAttributes(Path.Combine(d, partie), FileAttributes.ReadOnly); s.Revenir(s.Liste().Last()); Verifier("fichier en lecture seule : retour possible", Lu(d, partie) == "partie 1");
+
+            // disque plein, puis coupure nette, a chaque etape : l'etat du joueur existe toujours en entier
+            foreach (bool coupe in new[] { false, true })
+                foreach (var quoi in new[] { "garder", "revenir" })
+                {
+                    bool fini = false, bon = true; int n = 0;
+                    for (; !fini && n < 40; n++)
+                    {
+                        string e = Path.Combine(racine, "etape-" + coupe + quoi + n); Action<string> poser = v => { Ecrit(Path.Combine(e, "dataGameStat.dct"), "p" + v); Ecrit(Path.Combine(e, "dataCfg.dct"), "o" + v); Ecrit(Path.Combine(e, partie), "s" + v); };
+                        poser("1"); var z = new Sauvegardes(e) { EnCours = () => false }; z.Garder("a"); poser("2");
+                        if (coupe) fini = Couper(e, quoi, n) == 7;
+                        else { int m = n; z.Etape = x => { if (m-- == 0) throw new IOException("disque plein"); }; try { if (quoi == "garder") z.Garder("b"); else z.Revenir(z.Liste().Last()); fini = true; } catch (IOException) { } z.Etape = x => { }; }
+                        Func<string, bool> est = v => Lu(e, "dataGameStat.dct") == "p" + v && Lu(e, "dataCfg.dct") == "o" + v && Lu(e, partie) == "s" + v;
+                        bool dansCopie = z.Liste().Any(c => z.Intacte(c) && Lu(c.Dossier, "dataGameStat.dct") == "p2" && Lu(c.Dossier, partie) == "s2");
+                        if (!coupe && !fini) bon &= est("2");   // echec : tout de suite comme avant
+                        bon &= est("2") || dansCopie; z.Reprendre();
+                        bon &= (est("2") || est("1") && quoi == "revenir" && dansCopie) && z.Liste().All(z.Intacte) && z.Liste().Any(c => Lu(c.Dossier, partie) == "s1");
+                        z.Garder("c"); bon &= z.Liste().Count >= 1 && !Directory.GetFiles(e, "*.gp-new", SearchOption.AllDirectories).Any(f => !est("1") && !est("2")) && !Directory.Exists(Path.Combine(z.Racine, "copying.tmp"));
+                    }
+                    Verifier((coupe ? "coupure nette" : "disque plein") + " a chaque etape (" + quoi + ", " + n + " cas) : rien de perdu", bon && fini && n > 4);
+                }
+
+            // nombre de copies
+            string g = Path.Combine(racine, "beaucoup"); var h = new Sauvegardes(g) { EnCours = () => false };
+            Ecrit(Path.Combine(g, "dataGameStat.dct"), "ancienne progression"); Ecrit(Path.Combine(g, "dataCfg.dct"), "0"); h.Garder("x"); Ecrit(Path.Combine(g, "dataGameStat.dct"), "progression");
+            for (int i = 1; i < 30; i++) { Ecrit(Path.Combine(g, "dataCfg.dct"), i.ToString()); h.Garder("x"); }
+            Verifier("20 copies au plus, l'ancienne progression n'est pas chassee par les options", h.Liste().Count == Sauvegardes.Maximum && Lu(h.Liste().Last().Dossier, "dataGameStat.dct") == "ancienne progression" && Lu(h.Liste()[0].Dossier, "dataCfg.dct") == "29");
+            for (int i = 0; i < 25; i++) { Ecrit(Path.Combine(g, "dataGameStat.dct"), "p" + i); h.Garder("x"); }
+            var vieille = h.Liste().Last(); h.Revenir(vieille); Verifier("retour a la plus ancienne : elle n'est pas retiree pendant le retour", h.Liste().Any(c => c.Nom == vieille.Nom) && Lu(g, "dataGameStat.dct") == Lu(vieille.Dossier, "dataGameStat.dct"));
+            string vide = Path.Combine(racine, "vide"); Directory.CreateDirectory(vide); Verifier("aucune sauvegarde : rien a faire", new Sauvegardes(vide).Garder("x") == null && !Directory.Exists(Path.Combine(vide, "_GladiatorsPlus")));
+        }
+
+        static void AideCd(string d)
+        {
+            string deux = Path.Combine(d, @"img\Disc 2.iso"), brute = Path.Combine(d, @"brut\d.img"), autre = Path.Combine(d, @"img\autre.iso"), reserve = Path.Combine(d, "reserve"), image; Directory.CreateDirectory(reserve);
+            Iso(deux, false, "THEGLADI.ZOG", new byte[100]); Iso(brute, true, "THEGLA~1.ZOG", new byte[100]); Iso(autre, false, "A.TXT", new byte[10]);
+            Verifier("aide CD : bonne image .iso", Cd.Choisir(deux, out image) == null && image == deux);
+            Verifier("aide CD : bon CD, autre format", Cd.Choisir(brute, out image).Contains("only opens .iso") && image == null);
+            File.Copy(brute, Path.ChangeExtension(brute, ".iso")); Verifier("aide CD : image brute renommee .iso", Cd.Choisir(Path.ChangeExtension(brute, ".iso"), out image).Contains("only opens .iso"));
+            Verifier("aide CD : autre disque", Cd.Choisir(autre, out image).Contains("not the last disc"));
+            Ecrit(Path.Combine(d, "x.iso"), "rien"); Ecrit(Path.Combine(d, "x.zip"), "rien"); Verifier("aide CD : fichier illisible, archive", Cd.Choisir(Path.Combine(d, "x.iso"), out image).Contains("could not be read") && Cd.Choisir(Path.Combine(d, "x.zip"), out image).Contains("Extract it"));
+            string perdue; Verifier("aide CD : rien de retenu", Cd.ImageRetenue(reserve, out perdue) == null && perdue == null);
+            Ecrit(Path.Combine(reserve, "disque.txt"), deux); Verifier("aide CD : image retenue", Cd.ImageRetenue(reserve) == deux); File.Delete(deux);
+            Verifier("aide CD : image disparue, le dit", Cd.ImageRetenue(reserve, out perdue) == null && perdue == deux);
+        }
+
+        static void RapportEtControle(string racine)
+        {
+            string t = Rapport.Nettoyer("game: C:\\Jeux\\Chez Zoe\\Gladiators\\x.dll\r\nmounted: D:\\Zoe perso\\cd 2.iso (ok)\r\nC:\\Users\\zoe\\a.txt\r\n\\\\PC-ZOE\\partage\\b.txt\r\nZoe, PC-ZOE, Zoetrope\r\nN: ABCD-1234-EFGH abcd1234efgh ABCD 1234 EFGH", @"C:\Jeux\Chez Zoe\Gladiators", new[] { "Zoe", "PC-ZOE" }, new[] { "ABCD-1234-EFGH", null, "" });
+            Verifier("rapport : ni nom, ni dossier, ni numero", !System.Text.RegularExpressions.Regex.IsMatch(t, @"(?i)\bzoe\b|abcd|1234|perso|partage|Users") && t.Contains("Zoetrope") && t.Contains(@"<game folder>\x.dll") && t.Contains("cd 2.iso (ok)") && t.Contains("a.txt"));
+            string d = Path.Combine(racine, "controle"); Ecrit(Path.Combine(d, Jeu.NomExe), "exe"); var j = new Jeu(d); var r = new Reglages(); r.VersionApprise = j.ShaExe() + "=1.0.0"; Ecrit(Path.Combine(j.Reserve, "numero.txt"), "WXYZ-98765-QQQ"); Journal.Note("test {0}", "WXYZ98765QQQ");
+            Func<bool, bool, Dictionary<string, Constat>> x = (cd, num) => Controle.Examiner(j, j.Version(r), true, cd, num).ToDictionary(c => c.Nom);
+            var l = x(false, true); Verifier("controle : rouge et vert", l["GAME"].Bon && l["VERSION"].Bon && l["WRITE ACCESS"].Bon && !l["GAME DISC"].Bon && !l["D3DRM.DLL"].Bon && !l["DGVOODOO"].Bon && l["SERIAL NUMBER"].Bon);
+            Verifier("controle : reparer seulement ce qui peut l'etre", l["D3DRM.DLL"].Reparer != null && l["GAME DISC"].Reparer != null && l["GAME"].Reparer == null && x(true, false)["SERIAL NUMBER"].Reparer == null);
+            l["D3DRM.DLL"].Reparer(z => { }); Verifier("controle : d3drm.dll reparee", x(true, true)["D3DRM.DLL"].Bon && x(true, true)["GAME DISC"].Bon);
+            Ecrit(Path.Combine(d, "DataZPatch003.dat"), "x"); l = x(true, true); Verifier("controle : reste de 1.2 repare", !l["VERSION"].Bon && l["VERSION"].Reparer != null); if (!Jeu.EnCours()) { l["VERSION"].Reparer(z => { }); Verifier("controle : version de nouveau bonne", x(true, true)["VERSION"].Bon); }
+            string rap = Rapport.Texte(j, r, j.Version(r), x(true, true).Values); string f = Rapport.Enregistrer(j, rap);
+            Verifier("rapport : complet, sans numero ni dossier", rap.Contains("Windows") && rap.Contains("FpsMax = 60") && rap.Contains("[ok]") && !rap.Contains("98765") && !rap.Contains(racine) && File.ReadAllText(f) == rap);
+            Verifier("rapport : dit la version de Windows", Rapport.Windows().Contains("build"));
+
+            // reglages d'image tout prets
+            var q = new Reglages(); Verifier("image : d'origine = Balanced", q.Pret == "equilibre");
+            q = new Reglages { Rendu = "3x", Antialiasing = "2x", Anisotrope = 8, FpsMax = 0 }; Verifier("image : melange = Custom, rien ne change a la lecture", q.Pret == "perso" && q.Rendu == "3x");
+            q.Pret = "leger"; Verifier("image : Light PC", q.Pret == "leger" && q.Rendu == "unforced" && q.Antialiasing == "off" && q.FpsMax == 0);
+            q.Pret = "beau"; string ini = Path.Combine(racine, "perso.ini"); q.Enregistrer(ini); q = Reglages.Charger(ini); q.Pret = "perso"; Verifier("image : le melange du joueur revient, meme apres fermeture", q.Rendu == "3x" && q.Antialiasing == "2x" && q.Anisotrope == 8);
+            q = new Reglages(); q.Pret = "perso"; Verifier("image : Custom sans melange garde, sans effet", q.Pret == "equilibre");
+        }
+
+        /// <summary>Dessine toutes les pages d'un faux jeu, sans rien afficher, et rend les textes qui ne tiennent pas.</summary>
+        static List<string> Pages(string d, float echelle, string sortie)
+        {
+            var coupes = new List<string>(); string page = ""; Dessin.TexteCoupe = t => coupes.Add(page + " : " + t); Fenetre.EchelleForcee = echelle;
+            if (!File.Exists(Path.Combine(d, Jeu.NomExe)))
+            {
+                Ecrit(Path.Combine(d, Jeu.NomExe), "exe"); Ecrit(Path.Combine(d, "DataZPatch001.dat"), "1"); Ecrit(Path.Combine(d, "DataZPatch002.dat"), "2"); var s = new Sauvegardes(d) { EnCours = () => false };
+                for (int i = 0; i < 7; i++) { Ecrit(Path.Combine(d, "dataGameStat.dct"), new string('p', 1800 + i)); Ecrit(Path.Combine(d, @"Save\Save_" + i + ".sav"), new string('s', 90000)); s.Garder(i == 3 ? "Before going back" : i == 5 ? "Made by you" : "Before a start"); }
+                var j0 = new Jeu(d); new Reglages { VersionApprise = j0.ShaExe() + "=1.1.0" }.Enregistrer(j0.FichierReglages); Ecrit(Path.Combine(j0.Reserve, "disque.txt"), @"C:\absente\Disc 2.iso");
+            }
+            var j = new Jeu(d);
+            for (int p = 0; p < 8; p++) using (var f = new Fenetre(j, false)) { page = "page " + p; f.Capturer(Path.Combine(sortie, "page" + p + "-" + (int)(echelle * 100) + ".png"), p); }
+            for (int p = 8; p < 10; p++)
+                using (Dialogue i = p == 8 ? (Dialogue)new Installation(false) : new AideDisque(j.Reserve, true))
+                {
+                    page = "page " + p; i.Capturer(Path.Combine(sortie, "page" + p + "-" + (int)(echelle * 100) + ".png"));
+                    foreach (var e in i.Controls.OfType<System.Windows.Forms.Label>()) { var m = System.Windows.Forms.TextRenderer.MeasureText(e.Text, e.Font, new System.Drawing.Size(e.Width, 9999), System.Windows.Forms.TextFormatFlags.WordBreak); if (m.Height > e.Height || m.Width > e.Width) coupes.Add(page + " : " + e.Text); }
+                    foreach (System.Windows.Forms.Control a in i.Controls) foreach (System.Windows.Forms.Control b in i.Controls) if (a != b && a.Bounds.IntersectsWith(b.Bounds)) coupes.Add(page + " : " + a.Text + " touche " + b.Text);
+                }
+            // tous les textes possibles des pages a voyants
+            using (var bmp = new System.Drawing.Bitmap(10, 10)) using (var g = System.Drawing.Graphics.FromImage(bmp))
+                foreach (bool bon in new[] { false, true }) foreach (var c in Controle.Examiner(j, new EtatVersion { Titre = "English disc version did not start" }, bon, bon, bon)) { page = "voyant"; using (var f = Dessin.Texte(12.5f)) Dessin.Ecrire(g, c.Texte, f, Dessin.Gris, new System.Drawing.RectangleF(206, 0, 366, 36)); }
+            Dessin.TexteCoupe = null; Fenetre.EchelleForcee = 0; return coupes;
+        }
+
+        [STAThread]
+        static int Main(string[] args)
+        {
+            if (args.Length == 4 && args[0] == "/coupure") return Coupure(args[1], args[2], int.Parse(args[3]));
+            // /images dossier : dessine toutes les pages d'un faux jeu, sans fenetre visible
+            if (args.Length == 2 && args[0] == "/images") { Directory.CreateDirectory(args[1]); foreach (var k in new[] { 1f, 1.25f, 1.5f }) foreach (var x in Pages(Path.Combine(args[1], "The Gladiators"), k, args[1])) Console.WriteLine(k + " COUPE " + x); return 0; }
             string racine = Path.Combine(Path.GetTempPath(), "gladiators-plus-tests-" + Guid.NewGuid().ToString("N"));
             try { Lancer(racine); } catch (Exception e) { Verifier("exception : " + e, false); }
             finally { try { Directory.Delete(racine, true); } catch { } }
@@ -186,6 +320,8 @@ namespace GladiatorsPlus
             Verifier("maj : a jour seulement si GitHub a repondu", Enum.GetValues(typeof(MiseAJour.Etat)).Cast<MiseAJour.Etat>().All(x => MiseAJour.Annonce(new MiseAJour.Resultat { Etat = x }).EndsWith("up to date") == (x == MiseAJour.Etat.AJour)));
             Bascule(Path.Combine(racine, "bascule"));
             Cds(Path.Combine(racine, "cd"));
+            Sauver(racine); AideCd(Path.Combine(racine, "aide")); RapportEtControle(racine);
+            foreach (var k in new[] { 1f, 1.25f, 1.5f }) { string im = Path.Combine(racine, "images"); Directory.CreateDirectory(im); var l1 = Pages(Path.Combine(racine, "pages"), k, im); foreach (var x in l1) Console.WriteLine("       " + x); Verifier("aucun texte coupe a " + k * 100 + " %", l1.Count == 0); }
 
             // dossier du jeu factice
             string d = Path.Combine(racine, "jeu"); Directory.CreateDirectory(Path.Combine(d, "Old"));

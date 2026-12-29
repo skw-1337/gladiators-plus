@@ -77,6 +77,11 @@ namespace GladiatorsPlus
             return fiches.FirstOrDefault(f => f.Nom.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Table.Presente(f));
         }
 
+        /// <summary>Le jeu reconnait son dernier CD a ce fichier.</summary>
+        public bool Dernier { get { return fiches.Any(f => f.Nom.StartsWith("THEGLA", StringComparison.OrdinalIgnoreCase) && f.Nom.EndsWith(".zog", StringComparison.OrdinalIgnoreCase)); } }
+        /// <summary>Image que Windows sait monter lui-meme, ou null (.img, .bin, .mdf... ou secteurs bruts).</summary>
+        public string Montable { get { return image != null && taille == 2048 && image.Name.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) ? image.Name : null; } }
+
         public void Dispose() { if (image != null) image.Dispose(); }
 
         /// <summary>Fichier dans une image : suite de secteurs.</summary>

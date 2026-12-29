@@ -1,4 +1,4 @@
-GLADIATORS PLUS 0.8.1
+GLADIATORS PLUS 0.9.0
 Unofficial launcher for The Gladiators: Galactic Circus Games (2002).
 You need your own copy of the game.
 
@@ -18,6 +18,17 @@ WHAT THE LAUNCHER DOWNLOADS
 
 dgVoodoo 2, once, from its author's page on GitHub. It also asks GitHub
 if a newer version exists. You can turn that off in DISPLAY.
+
+YOUR SAVES
+
+The launcher copies your saves before each start, when they have changed.
+Press SAVES to go back to an older copy. The copies are in the game folder,
+in _GladiatorsPlus\saves.
+
+IF SOMETHING GOES WRONG
+
+Press CHECK ALL, then REPAIR. To ask for help, open FILES AND LOG and press
+REPORT A PROBLEM: it makes a text without personal data. Nothing is sent.
 
 TO REMOVE EVERYTHING
 

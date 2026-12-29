@@ -398,6 +398,14 @@ namespace GladiatorsPlus
             Journal.Note("Gladiators Plus d3drm.dll installed");
         }
 
+        /// <summary>null si notre d3drm.dll est en place, sinon ce qui ne va pas.</summary>
+        public string EtatD3drm()
+        {
+            string f = Path.Combine(Dossier, "d3drm.dll"); if (File.Exists(f) && (Sha256(f) == ShaD3drm || !File.Exists(D3drmFournie) && EstNotreD3drm(f))) return null;
+            if (!File.Exists(D3drmFournie)) return "game-files\\d3drm.dll is missing. Extract the whole ZIP again.";
+            return File.Exists(f) ? "Another version is in the game folder. REPAIR replaces it." : "Not here yet. REPAIR adds it, and so does playing.";
+        }
+
         static bool EstNotreD3drm(string f) { return Encoding.ASCII.GetString(File.ReadAllBytes(f)).Contains("GladiatorsPlus-tas-"); }
 
         static bool EstDgVoodoo(string f)

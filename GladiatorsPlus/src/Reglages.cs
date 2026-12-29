@@ -21,6 +21,7 @@ namespace GladiatorsPlus
         public bool CorrectifMemoire = true;        // plantage au hasard (tas du jeu)
         public bool CorrectifEcranNoir = true;      // attente de 15 s ou plus au lancement d'une partie
         public bool PasserIntro = false;
+        public string ImagePerso = "";              // reglages d'image personnels, gardes quand un reglage tout pret est choisi : "rendu|antialiasing|anisotrope"
         public bool VerifierMaj = true;
         public string VersionApprise = "";          // "sha256=1.2.0" : version affichee par le jeu pour un exe non repertorie
 
@@ -44,11 +45,35 @@ namespace GladiatorsPlus
 
         public void Enregistrer(string f)
         {
-            File.WriteAllLines(f, typeof(Reglages).GetFields(BindingFlags.Public | BindingFlags.Instance).Select(c =>
+            File.WriteAllLines(f, Lignes());
+        }
+
+        public string[] Lignes()
+        {
+            return typeof(Reglages).GetFields(BindingFlags.Public | BindingFlags.Instance).Select(c =>
             {
                 object v = c.GetValue(this);
                 return c.Name + " = " + (v is bool ? ((bool)v ? "1" : "0") : Convert.ToString(v, CultureInfo.InvariantCulture));
-            }).ToArray());
+            }).ToArray();
+        }
+
+        // ------------------------------------------------------------------ reglages d'image tout prets
+
+        static readonly string[][] Prets = { new[] { "leger", "unforced|off|1" }, new[] { "equilibre", "max|4x|16" }, new[] { "beau", "max|8x|16" } };
+        string Image { get { return Rendu + "|" + Antialiasing + "|" + Anisotrope.ToString(CultureInfo.InvariantCulture); } }
+
+        /// <summary>Reglage tout pret qui correspond, ou "perso". Le lire ne change rien ; l'ecrire est toujours un choix du joueur.</summary>
+        public string Pret
+        {
+            get { var p = Prets.FirstOrDefault(x => x[1] == Image); return p == null ? "perso" : p[0]; }
+            set
+            {
+                if (value == Pret) return;
+                var p = Prets.FirstOrDefault(x => x[0] == value); string v = p == null ? ImagePerso : p[1]; var t = v.Split('|'); int n;
+                if (t.Length != 3 || !int.TryParse(t[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) return;   // aucun reglage personnel garde
+                if (Pret == "perso") ImagePerso = Image;
+                Rendu = t[0]; Antialiasing = t[1]; Anisotrope = n;
+            }
         }
     }
 }

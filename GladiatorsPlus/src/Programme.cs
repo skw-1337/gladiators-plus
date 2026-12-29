@@ -35,7 +35,7 @@ namespace GladiatorsPlus
             if (ic >= 0 && ic + 1 < args.Length)
             {
                 int page = 0; if (ic + 2 < args.Length) int.TryParse(args[ic + 2], out page);
-                if (page == 5) using (var i = new Installation(false)) { i.Show(); using (var b = new System.Drawing.Bitmap(i.Width, i.Height)) { i.DrawToBitmap(b, new System.Drawing.Rectangle(0, 0, i.Width, i.Height)); b.Save(args[ic + 1]); } return; }
+                if (page == 8 || page == 9) { using (Dialogue i = page == 8 ? (Dialogue)new Installation(false) : new AideDisque(j.Reserve, true)) i.Capturer(args[ic + 1]); return; }
                 f.Capturer(args[ic + 1], page);
                 return;
             }

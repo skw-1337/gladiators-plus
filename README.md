@@ -48,6 +48,15 @@ does not start, the first page offers **BACK TO** the last good version. *change
 and a change cut short is completed the next time the launcher opens. **Open the launcher once before you install a patch**, so
 that your current version is saved.
 
+### Made for playing without worries
+
+- **Saves are protected.** Before each start, the launcher copies your saves if they have changed, and keeps the last 20 copies.
+  **SAVES** lists them, and *GO BACK* returns to any of them. Your current saves are copied first, so this can be undone too.
+- **The game's CD is easy to give.** If the last CD is missing, a window lets you choose its `.iso`. The launcher remembers it and
+  opens it at each start.
+- **CHECK ALL** shows a green or red light for everything the game needs. *REPAIR* fixes what can be fixed safely.
+- **Three picture presets** in *DISPLAY*: Light PC, Balanced and Best. Your own mix stays available as Custom.
+
 ## Install
 
 1. Install the game (your own copy). If its installer does not work, use **INSTALL FROM CD** in the launcher: see below.
@@ -75,8 +84,8 @@ own checksums. The window also opens by itself when no game is found.
   the game does that, when it starts.
 - Type the serial number **printed on your box** (not needed for the Russian edition). The launcher only stores it where the game reads it: the game does the check.
   No number is supplied, and one accepted by an edition can be refused by another.
-- The game still asks for its last CD. If you installed from an `.iso`, the launcher mounts it when you play. Other image
-  formats need a virtual drive program.
+- The game still asks for its last CD, yours or its image. If you installed from an `.iso`, the launcher mounts it when you play.
+  Otherwise it asks for the image once. Other image formats need a virtual drive program.
 - All editions read their number from the same place in Windows. The launcher keeps one per game folder and puts the right one
   back before each start, so several editions can live side by side.
 - Tested with the French, English, Russian and Japanese discs. For any other installer, the launcher says so and copies nothing.
@@ -92,7 +101,7 @@ You do not have to take our word for it:
 
 - all the source code is in this repository;
 - the SHA-256 of each file is on the [release page](https://github.com/skw-1337/gladiators-plus/releases/latest). To see the one of your
-  download: `certutil -hashfile GladiatorsPlus-0.8.1.zip SHA256`;
+  download: `certutil -hashfile GladiatorsPlus-0.9.0.zip SHA256`;
 - you can [build it yourself](#building) in a few seconds.
 
 If the warning worries you, do not run it. A report in [Issues](https://github.com/skw-1337/gladiators-plus/issues) helps: antivirus name, detection name, version.
@@ -114,7 +123,7 @@ The launcher recognises each case and shows what to do on its first page.
 | 1.2, with no older version saved and no `Old` or `Old2` folder | "install the game again" | Reinstall, then only the 1.1 Multiplayer patch. |
 | Went back by hand, and 1.1 crashes | **REPAIR** | One click moves `DataZPatch003.dat`, left over from 1.2. |
 | Another language | "Unlisted version" | Play once: the version is read from the game. 1.2 is recognised by its files. |
-| "CD number 2 not found" | A message from the game | Insert or mount CD 2. |
+| The last CD is missing | "The game needs its last CD" | Insert it, or press **CHOOSE THE DISC IMAGE** and pick your `.iso`. |
 
 ### Languages
 
@@ -127,7 +136,8 @@ The launcher recognises each case and shows what to do on its first page.
 | Japanese (Natsume, 2003) | Installs from its two CDs. It needs the Japanese serial number on the back of its manual: with a number from another edition, it stops at startup. Not seen running yet. |
 | Others | Not tested. The mode is chosen by the position of the buttons, not their text. If it is not chosen, click it in the game's own window. |
 
-Reports are welcome, with the content of *FILES AND LOG*. Changing version does not change the serial number check of either version.
+Reports are welcome: *FILES AND LOG > REPORT A PROBLEM* prepares a text to paste here. It leaves out your name, your folders and your
+serial number, and it stays on your PC until you send it yourself. Changing version does not change the serial number check of either version.
 
 ## Building
 

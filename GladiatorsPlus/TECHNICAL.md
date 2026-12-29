@@ -112,6 +112,28 @@ been tried on a running game.
 If the game shows an access violation at `0040360A` before its start window, the launcher closes it and explains that the serial
 number was probably refused. The check itself is not touched.
 
+The last CD is recognised by `TheGladiators*.zog`. When no drive has it and no image is remembered, `AideDisque` asks for one.
+An image is accepted if it has that file, 2048-byte sectors and the `.iso` extension; disc 1 is accepted when disc 2 is stored next to
+it. The path is kept in `_GladiatorsPlus\disque.txt`. The game's own check is not touched.
+
+## Saves (`Sauvegardes.cs`)
+
+The save files were identified by reading the text in the Russian 1.2.0 program, the only one that is not packed: `dataGameStat.dct`
+(progress), `dataCfg.dct` (options) and `*.sav` (saved games). Their folder is not known for certain, so `.sav` files are looked for in the whole game folder.
+
+A copy is written to `_GladiatorsPlus\saves\copying.tmp`, flushed, read back and compared (SHA-256), then renamed in one step.
+`list.txt` ends with the number of files, so an incomplete copy is never offered. Above 20 copies, the first to go are those whose progress
+is also in a newer copy, because the game rewrites its options at each run.
+
+Going back copies the present saves, writes `restore.txt`, prepares every file next to the real one, then swaps them. If a step
+fails, the previous state is put back; after a power cut, the next start of the launcher completes it. Saves the copy does not know
+are left in place. The tests stop the process at every step and check that nothing is lost.
+
+## Report (`Rapport.cs`)
+
+Paths are cut to the file name; the user name, computer name and serial number (with or without dashes) are replaced. The text is saved in
+`_GladiatorsPlus\reports`. The launcher never sends it.
+
 ## Update indicator (`MiseAJour.cs`)
 
 Bottom right of the window: green dot when GitHub answered and no newer release exists, orange when there is one (a click opens its

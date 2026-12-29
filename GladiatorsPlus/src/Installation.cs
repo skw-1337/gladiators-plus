@@ -129,21 +129,85 @@ namespace GladiatorsPlus
             }
         }
 
-        /// <summary>Le jeu demande son dernier CD. S'il manque et que le jeu a ete installe depuis une image .iso, Windows sait la monter.</summary>
-        public static void Presenter(string reserve)
+        // ------------------------------------------------------------------ dernier CD, demande par le jeu a chaque demarrage
+
+        static string FicheDisque(string reserve) { return Path.Combine(reserve, "disque.txt"); }
+
+        /// <summary>Image .iso retenue pour ce jeu, si elle existe encore. manquante : son chemin quand elle a disparu.</summary>
+        public static string ImageRetenue(string reserve, out string manquante)
         {
-            if (DisquePresent()) return;
-            string f = Path.Combine(reserve, "disque.txt"), image = File.Exists(f) ? File.ReadAllText(f).Trim() : null;
-            if (image == null || !image.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) || !File.Exists(image)) { Journal.Note("Game disc not found in a drive: insert or mount the last CD if the game asks for it"); return; }
-            int err = ImageIso.Monter(image);
-            if (err != 0) { Journal.Note("Game disc could not be mounted: {0} ({1})", image, new System.ComponentModel.Win32Exception(err).Message); return; }
-            Journal.Note("Game disc mounted: {0}", image);
-            for (int n = 0; n < 50 && !DisquePresent(); n++) Thread.Sleep(100);   // Windows attribue la lettre du lecteur juste apres
+            manquante = null; string image; try { image = Texte(FicheDisque(reserve)); } catch (IOException) { return null; }
+            if (string.IsNullOrEmpty(image) || !image.EndsWith(".iso", StringComparison.OrdinalIgnoreCase)) return null;
+            if (File.Exists(image)) return image;
+            manquante = image; return null;
         }
-        static bool DisquePresent() { return Lecteurs().Any(l => { try { return Directory.GetFiles(l, "TheGladiators*.zog").Length > 0; } catch { return false; } }); }
+        public static string ImageRetenue(string reserve) { string x; return ImageRetenue(reserve, out x); }
+
+        /// <summary>Vrai si le dernier CD est pret : deja dans un lecteur, ou son image vient d'etre montee.</summary>
+        public static bool Presenter(string reserve)
+        {
+            if (DisquePresent()) return true;
+            string image = ImageRetenue(reserve);
+            if (image == null) { Journal.Note("Game disc not found in a drive"); return false; }
+            string err = Monter(image); if (err != null) Journal.Note("{0}", err);
+            return err == null;
+        }
+
+        /// <summary>Monte l'image et attend que le CD soit lisible. Rend null si tout va bien, sinon une explication.</summary>
+        static string Monter(string image)
+        {
+            int err = ImageIso.Monter(image);
+            if (err != 0) return "Windows could not open " + Path.GetFileName(image) + ": " + new System.ComponentModel.Win32Exception(err).Message;
+            for (int n = 0; n < 80; n++) { if (DisquePresent()) { Journal.Note("Game disc mounted: {0}", image); return null; } Thread.Sleep(100); }   // Windows attribue la lettre du lecteur juste apres
+            return "The image is open, but the game disc did not appear. Wait a moment, then press TRY AGAIN.";
+        }
+
+        /// <summary>Verifie une image choisie par le joueur. Rend null et l'image a monter si elle convient, sinon une explication.
+        /// Le CD 1 est accepte si le CD 2 est range a cote.</summary>
+        public static string Choisir(string f, out string image)
+        {
+            image = null; string e = Path.GetExtension(f).ToLowerInvariant();
+            if (e == ".zip" || e == ".7z" || e == ".rar") return "This is an archive. Extract it first, then choose the .iso inside.";
+            if (e == ".nrg" || e == ".cdi" || e == ".b6t") return "Windows cannot open this kind of image. Open it with a virtual drive program, then press TRY AGAIN.";
+            try
+            {
+                using (var d = new Disque(f))
+                {
+                    if (d.Dernier)
+                    {
+                        if (d.Montable == null) return "This is the right disc, but Windows only opens .iso images. Open it with a virtual drive program, then press TRY AGAIN.";
+                        image = d.Montable; return null;
+                    }
+                    if (d.Programme() == null) return "This is not the last disc of The Gladiators.";
+                }
+                string deux = Deuxieme(f); if (deux != null && Choisir(deux, out image) == null) return null;
+                return "This is disc 1. The game asks for its last disc: choose disc 2.";
+            }
+            catch (Exception x) { if (x is InvalidDataException || x is IOException || x is UnauthorizedAccessException || x is ArgumentException) return "This file could not be read as a disc image."; throw; }
+        }
+
+        /// <summary>Choisir, monter, puis retenir pour ce jeu. Rend null si le CD est pret.</summary>
+        public static string Adopter(string reserve, string f)
+        {
+            string image, err = Choisir(f, out image); if (err != null) return err;
+            err = DisquePresent() ? null : Monter(image); if (err != null) return err;
+            try { File.WriteAllText(FicheDisque(reserve), image); } catch (Exception x) { if (!(x is IOException || x is UnauthorizedAccessException)) throw; Journal.Note("Disc image not remembered: {0}", x.Message); }
+            return null;
+        }
+
+        /// <summary>Numeros connus sur ce PC, seulement pour les retirer d'un rapport.</summary>
+        public static string[] Numeros(string reserve)
+        {
+            Func<Func<string>, string> lire = f => { try { return f(); } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; } };
+            return new[] { lire(() => Actuel), lire(() => Texte(Path.Combine(reserve, "numero.txt"))), lire(() => Texte(Applique)) };
+        }
+        public static bool NumeroPour(string reserve) { try { return NumeroEnregistre() || !string.IsNullOrEmpty(Texte(Path.Combine(reserve, "numero.txt"))); } catch (IOException) { return false; } }
+
+        public static bool DisquePresent() { return Lecteurs().Any(l => { try { return Directory.GetFiles(l, "TheGladiators*.zog").Length > 0; } catch { return false; } }); }
     }
 
-    class Installation : Form
+    /// <summary>Petite fenetre du lanceur : textes, boutons de metal, travail en arriere-plan.</summary>
+    class Dialogue : Form
     {
         /// <summary>Bouton de metal, comme ceux du menu.</summary>
         class Plaque : Control
@@ -165,20 +229,105 @@ namespace GladiatorsPlus
             }
         }
 
-        static readonly Color Fond = Color.FromArgb(14, 16, 20);
-        readonly float k; readonly TextBox cd1, cd2, ou, numero; readonly Label etat; readonly List<Control> actifs = new List<Control>(); bool occupe;
+        protected static readonly Color Fond = Color.FromArgb(14, 16, 20);
+        protected readonly float k; protected readonly List<Control> actifs = new List<Control>(); protected bool occupe; protected Label etat;
+
+        protected Dialogue(int l, int h)
+        {
+            using (var g = CreateGraphics()) k = Fenetre.EchelleForcee > 0 ? Fenetre.EchelleForcee : Math.Min(g.DpiX / 96f, Screen.PrimaryScreen.WorkingArea.Height / (h + 90f));
+            Text = "Gladiators Plus"; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterScreen; BackColor = Fond;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            ClientSize = new Size((int)(l * k), (int)(h * k));
+        }
+
+        protected int E(float v) { return (int)(v * k); }
+        protected Label Texte(string t, int x, int y, int w, int h, bool gros, float taille, Color c)
+        {
+            var l = new Label { Text = t, ForeColor = c, BackColor = Fond, Font = gros ? Dessin.Gros(taille * k) : Dessin.Texte(taille * k), UseMnemonic = false };
+            l.SetBounds(E(x), E(y), E(w), E(h)); Controls.Add(l); return l;
+        }
+        protected TextBox Champ(string t, int y)
+        {
+            Texte(t, 26, y, 540, 20, false, 13.5f, Dessin.Clair);
+            var b = new TextBox { BackColor = Color.FromArgb(34, 38, 45), ForeColor = Dessin.Clair, BorderStyle = BorderStyle.FixedSingle, Font = Dessin.Texte(15 * k) };
+            b.SetBounds(E(28), E(y + 21), E(534), E(26)); Controls.Add(b); actifs.Add(b); return b;
+        }
+        protected void Bouton(string t, int x, int y, int w, Action a)
+        {
+            var b = new Plaque(k) { Text = t }; b.SetBounds(E(x), E(y), E(w), E(48)); b.Click += (s, e) => { if (!occupe) a(); }; Controls.Add(b); actifs.Add(b);
+        }
+        protected void Dire(string t, Color c) { etat.Text = t; etat.ForeColor = c; }
+
+        protected void Travail(string debut, Action a, Action fin)
+        {
+            occupe = true; foreach (var x in actifs) x.Enabled = false; Dire(debut, Dessin.Clair);
+            new Thread(() =>
+            {
+                Thread.CurrentThread.CurrentUICulture = Programme.Anglais; Exception err = null;
+                try { a(); } catch (Exception x) { err = x; }
+                BeginInvoke((Action)(() => { occupe = false; foreach (var x in actifs) x.Enabled = true; if (err != null) Dire(err.Message, Dessin.Or); else fin(); }));
+            }) { IsBackground = true }.Start();
+        }
+
+        /// <summary>Rendu dans un fichier sans afficher la fenetre.</summary>
+        public void Capturer(string f)
+        {
+            using (var b = new Bitmap(ClientSize.Width, ClientSize.Height))
+            {
+                using (var g = Graphics.FromImage(b)) g.Clear(Fond);
+                foreach (Control c in Controls) if (!(c is TextBox)) c.DrawToBitmap(b, c.Bounds);
+                using (var g = Graphics.FromImage(b)) foreach (var c in Controls.OfType<TextBox>()) Dessin.Champ(g, c);
+                b.Save(f);
+            }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e) { if (occupe && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; base.OnFormClosing(e); }
+        protected override bool ProcessCmdKey(ref Message m, Keys t) { if (t == Keys.Escape) { Close(); return true; } return base.ProcessCmdKey(ref m, t); }
+    }
+
+    /// <summary>Le dernier CD manque : le joueur insere le sien ou choisit son image. Rend OK (pret), Ignore (jouer quand meme) ou Cancel.</summary>
+    class AideDisque : Dialogue
+    {
+        readonly string reserve;
+        public AideDisque(string reserve, bool jouer) : base(720, 372)
+        {
+            this.reserve = reserve; DialogResult = DialogResult.None;
+            Texte("THE GAME NEEDS ITS LAST CD", 24, 14, 660, 34, true, 26, Dessin.Cyan);
+            Texte("The Gladiators looks for this CD each time it starts: disc 2, or the only disc of some editions. It is in no drive right now.", 26, 54, 664, 40, false, 14, Dessin.Clair);
+            Texte("Your CD: insert it, wait a few seconds, then press TRY AGAIN.", 26, 102, 664, 22, false, 14, Dessin.Clair);
+            Texte("An .iso image of your CD: press CHOOSE THE DISC IMAGE. The launcher remembers it for this game and opens it for you at each start.", 26, 130, 664, 40, false, 14, Dessin.Clair);
+            Texte("Another kind of image (.ccd, .cue, .img, .bin, .mds): open it with a virtual drive program, then press TRY AGAIN.", 26, 178, 664, 40, false, 14, Dessin.Clair);
+            etat = Texte("", 26, 232, 664, 46, false, 14, Dessin.Or);
+            Bouton("CHOOSE THE DISC IMAGE", 24, 298, 246, ChoisirImage); Bouton("TRY AGAIN", 274, 298, 134, Ressayer);
+            if (jouer) Bouton("PLAY ANYWAY", 412, 298, 154, () => { DialogResult = DialogResult.Ignore; Close(); });
+            Bouton("CANCEL", 570, 298, 128, Close);
+            string perdue; Cd.ImageRetenue(reserve, out perdue); if (perdue != null) Dire("The image used last time is no longer there: " + Path.GetFileName(perdue), Dessin.Or);
+        }
+
+        void ChoisirImage()
+        {
+            string f;
+            using (var d = new OpenFileDialog { Title = "Last disc of The Gladiators", Filter = "CD images|*.iso;*.ccd;*.cue;*.img;*.bin;*.mds;*.mdf;*.nrg|All files|*.*" }) { if (d.ShowDialog(this) != DialogResult.OK) return; f = d.FileName; }
+            string err = null; Travail("Opening the disc image…", () => err = Cd.Adopter(reserve, f), () => { if (err == null) DialogResult = DialogResult.OK; else Dire(err, Dessin.Or); });
+        }
+
+        void Ressayer()
+        {
+            bool ok = false; Travail("Looking for the CD…", () => ok = Cd.Presenter(reserve), () => { if (ok) DialogResult = DialogResult.OK; else Dire("Still not found. If you just inserted the CD, give the drive a few more seconds.", Dessin.Or); });
+        }
+    }
+
+    class Installation : Dialogue
+    {
+        readonly TextBox cd1, cd2, ou, numero;
         /// <summary>Dossier du jeu installe ou designe, si le dialogue rend OK.</summary>
         public string Dossier { get; private set; }
 
         /// <param name="aucunJeu">Vrai au premier demarrage, quand aucun jeu n'est trouve : propose aussi de montrer son dossier.</param>
-        public Installation(bool aucunJeu)
+        public Installation(bool aucunJeu) : base(720, 470)
         {
-            using (var g = CreateGraphics()) k = Math.Min(g.DpiX / 96f, Screen.PrimaryScreen.WorkingArea.Height / 560f);
-            Text = "Gladiators Plus"; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterScreen; BackColor = Fond;
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-            ClientSize = new Size((int)(720 * k), (int)(470 * k));
             Texte("INSTALL FROM CD", 24, 14, 660, 34, true, 26, Dessin.Cyan);
-            Texte("From the discs or their images (.iso, .ccd, .cue, .img, .bin, .mds). The game files are copied and checked; nothing from the disc is run.", 26, 50, 660, 38, false, 13.5f, Dessin.Clair);
+            Texte("From the discs or their images (.iso, .ccd, .cue, .img, .bin, .mds). The game files are copied and checked; nothing from the disc is run.", 26, 50, 660, 44, false, 13.5f, Dessin.Clair);
             cd1 = Champ("Disc 1", 96); Bouton("BROWSE", 572, 110, 128, () => Parcourir(cd1));
             cd2 = Champ("Disc 2 (leave empty if your edition has one disc)", 156); Bouton("BROWSE", 572, 170, 128, () => Parcourir(cd2));
             ou = Champ("Install in", 216); Bouton("CHANGE", 572, 230, 128, ChoisirDossier);
@@ -192,24 +341,6 @@ namespace GladiatorsPlus
             string l = Cd.LecteurCd1(); if (l != null) { cd1.Text = l; cd2.Text = Cd.Deuxieme(l) ?? ""; }
             Dire(aucunJeu ? "The Gladiators was not found on this PC." : "", Dessin.Or);
         }
-
-        int E(float v) { return (int)(v * k); }
-        Label Texte(string t, int x, int y, int w, int h, bool gros, float taille, Color c)
-        {
-            var l = new Label { Text = t, ForeColor = c, BackColor = Fond, Font = gros ? Dessin.Gros(taille * k) : Dessin.Texte(taille * k), UseMnemonic = false };
-            l.SetBounds(E(x), E(y), E(w), E(h)); Controls.Add(l); return l;
-        }
-        TextBox Champ(string t, int y)
-        {
-            Texte(t, 26, y, 540, 20, false, 13.5f, Dessin.Clair);
-            var b = new TextBox { BackColor = Color.FromArgb(34, 38, 45), ForeColor = Dessin.Clair, BorderStyle = BorderStyle.FixedSingle, Font = Dessin.Texte(15 * k) };
-            b.SetBounds(E(28), E(y + 21), E(534), E(26)); Controls.Add(b); actifs.Add(b); return b;
-        }
-        void Bouton(string t, int x, int y, int w, Action a)
-        {
-            var b = new Plaque(k) { Text = t }; b.SetBounds(E(x), E(y), E(w), E(48)); b.Click += (s, e) => { if (!occupe) a(); }; Controls.Add(b); actifs.Add(b);
-        }
-        void Dire(string t, Color c) { etat.Text = t; etat.ForeColor = c; }
 
         void Parcourir(TextBox b)
         {
@@ -255,19 +386,5 @@ namespace GladiatorsPlus
             Travail("Reading the disc…", () => Cd.Installer(a, b == "" ? null : b, c, n, p => { if (p != der) { der = p; BeginInvoke((Action)(() => Dire("Installing: " + p + " %", Dessin.Clair))); } }, true),
                 () => { Dossier = Path.GetFullPath(c); DialogResult = DialogResult.OK; });
         }
-
-        void Travail(string debut, Action a, Action fin)
-        {
-            occupe = true; foreach (var x in actifs) x.Enabled = false; Dire(debut, Dessin.Clair);
-            new Thread(() =>
-            {
-                Thread.CurrentThread.CurrentUICulture = Programme.Anglais; Exception err = null;
-                try { a(); } catch (Exception x) { err = x; }
-                BeginInvoke((Action)(() => { occupe = false; foreach (var x in actifs) x.Enabled = true; if (err != null) Dire(err.Message, Dessin.Or); else fin(); }));
-            }) { IsBackground = true }.Start();
-        }
-
-        protected override void OnFormClosing(FormClosingEventArgs e) { if (occupe && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; base.OnFormClosing(e); }
-        protected override bool ProcessCmdKey(ref Message m, Keys t) { if (t == Keys.Escape) { Close(); return true; } return base.ProcessCmdKey(ref m, t); }
     }
 }
