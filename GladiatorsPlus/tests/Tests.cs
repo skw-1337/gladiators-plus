@@ -1,4 +1,4 @@
-// Tests du lanceur, sans aucun fichier du jeu : faux dossiers temporaires, d3drm.dll integree chargee pour de vrai.
+// Tests du lanceur, sans aucun fichier du jeu : faux dossiers temporaires, la vraie d3drm.dll est chargee.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -223,8 +223,16 @@ namespace GladiatorsPlus
             // d3drm.dll : un fichier etranger est mis de cote puis rendu
             string dll = Path.Combine(d, "d3drm.dll"); File.WriteAllText(dll, "etrangere");
             j.InstallerD3drm();
-            Verifier("d3drm installee", File.ReadAllBytes(dll).SequenceEqual(Jeu.D3drmIntegre()) && File.ReadAllText(Path.Combine(j.Originaux, "d3drm.dll")) == "etrangere");
+            Verifier("d3drm installee", File.ReadAllBytes(dll).SequenceEqual(File.ReadAllBytes(Jeu.D3drmFournie)) && File.ReadAllText(Path.Combine(j.Originaux, "d3drm.dll")) == "etrangere");
             j.InstallerD3drm(); Verifier("reinstallation sans effet", Directory.GetFiles(j.Originaux).Length == 1);
+            // ZIP pas extrait en entier, fichier abime, lanceur remplace seul
+            string bonne = Jeu.D3drmFournie; Jeu.D3drmFournie = Path.Combine(racine, "absente.dll");
+            j.InstallerD3drm(); Verifier("DLL fournie absente, la bonne deja en place : rien a faire", File.ReadAllBytes(dll).SequenceEqual(File.ReadAllBytes(bonne)));
+            File.WriteAllText(dll, "0.8.0 GladiatorsPlus-tas-"); j.InstallerD3drm(); Verifier("DLL fournie absente, ancienne en place : gardee", File.ReadAllText(dll).StartsWith("0.8.0"));
+            File.WriteAllText(dll, "autre"); Verifier("DLL fournie absente : le dit, ne touche a rien", Refuse(() => j.InstallerD3drm()) && File.ReadAllText(dll) == "autre");
+            File.WriteAllText(Jeu.D3drmFournie, "abimee"); Verifier("DLL fournie abimee : refusee, ne touche a rien", Refuse(() => j.InstallerD3drm()) && File.ReadAllText(dll) == "autre" && !File.Exists(dll + ".tmp"));
+            Jeu.D3drmFournie = bonne; File.WriteAllText(dll, "0.8.0 GladiatorsPlus-tas-"); j.InstallerD3drm();
+            Verifier("ancienne DLL du lanceur remplacee, sans copie", File.ReadAllBytes(dll).SequenceEqual(File.ReadAllBytes(bonne)) && Directory.GetFiles(j.Originaux).Length == 1);
             j.Restaurer(); Verifier("d3drm etrangere rendue", File.ReadAllText(dll) == "etrangere");
             j.Restaurer(); Verifier("restaurer deux fois ne l'efface pas", File.ReadAllText(dll) == "etrangere");
             File.WriteAllText(Path.Combine(d, "D3D8.dll"), "autre wrapper"); j.Restaurer();
@@ -244,8 +252,18 @@ namespace GladiatorsPlus
             Verifier("copie refusee : dossier plein", Refuse(() => j.CopierVers(c, n => { })));
             Verifier("copie refusee : dans le jeu", Refuse(() => j.CopierVers(Path.Combine(d, "x"), n => { })));
 
+            // fiches de version
+            var ici = Assembly.GetExecutingAssembly().GetName().Version.ToString(); var fv = System.Diagnostics.FileVersionInfo.GetVersionInfo(Jeu.D3drmFournie);
+            Verifier("fiche du programme complete, manifeste a la meme version", System.Diagnostics.FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location).FileVersion == ici && File.ReadAllText(@"src\app.manifest").Contains("assemblyIdentity version=\"" + ici + "\""));
+            Verifier("fiche de d3drm.dll : dit d'ou elle vient", fv.ProductName == "Gladiators Plus" && fv.CompanyName == "skw-1337" && fv.FileDescription.Contains("Not a Microsoft file"));
+
+            // image .iso : montee sans lettre de lecteur (rien ne s'affiche), liberee aussitot
+            string iso = Path.Combine(racine, "test.iso"); Iso(iso, false, "A.TXT", new byte[100000]);
+            int mi = ImageIso.Monter(iso, ImageIso.LectureSeule | ImageIso.SansLettre); Verifier("image .iso montee par Windows (code " + mi + ")", mi == 0);
+            Verifier("image .iso absente : erreur, sans exception", ImageIso.Monter(Path.Combine(racine, "rien.iso")) == 2);
+
             // fonctions de la DLL
-            string f = Path.Combine(racine, "d3drm.dll"); File.WriteAllBytes(f, Jeu.D3drmIntegre());
+            string f = Path.Combine(racine, "d3drm.dll"); File.Copy(Jeu.D3drmFournie, f);
             IntPtr h = LoadLibrary(f); Verifier("d3drm.dll chargee hors du jeu", h != IntPtr.Zero); if (h == IntPtr.Zero) return;
             var norme = (Norme)Marshal.GetDelegateForFunctionPointer(GetProcAddress(h, "D3DRMVectorNormalize"), typeof(Norme));
             var tourne = (Tourne)Marshal.GetDelegateForFunctionPointer(GetProcAddress(h, "D3DRMVectorRotate"), typeof(Tourne));

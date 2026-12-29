@@ -1,0 +1,30 @@
+#include <winver.h>
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 0,8,1,0
+ PRODUCTVERSION 0,8,1,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "CompanyName", "skw-1337"
+   VALUE "FileDescription", "Gladiators Plus - d3drm.dll replacement and start fixes for The Gladiators (2002). Not a Microsoft file."
+   VALUE "FileVersion", "0.8.1.0"
+   VALUE "InternalName", "d3drm"
+   VALUE "OriginalFilename", "d3drm.dll"
+   VALUE "LegalCopyright", "Copyright (c) 2026 skw-1337, MIT license"
+   VALUE "Comments", "Source code: https://github.com/skw-1337/gladiators-plus"
+   VALUE "ProductName", "Gladiators Plus"
+   VALUE "ProductVersion", "0.8.1"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END

@@ -2,7 +2,6 @@
 // Le numero est celui de la boite du joueur ; il est enregistre la ou le jeu le lit, et le jeu le controle lui-meme.
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -133,12 +132,15 @@ namespace GladiatorsPlus
         /// <summary>Le jeu demande son dernier CD. S'il manque et que le jeu a ete installe depuis une image .iso, Windows sait la monter.</summary>
         public static void Presenter(string reserve)
         {
-            if (Lecteurs().Any(l => { try { return Directory.GetFiles(l, "TheGladiators*.zog").Length > 0; } catch { return false; } })) return;
+            if (DisquePresent()) return;
             string f = Path.Combine(reserve, "disque.txt"), image = File.Exists(f) ? File.ReadAllText(f).Trim() : null;
             if (image == null || !image.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) || !File.Exists(image)) { Journal.Note("Game disc not found in a drive: insert or mount the last CD if the game asks for it"); return; }
-            var i = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"Mount-DiskImage -ImagePath '" + image.Replace("'", "''") + "' | Out-Null\"") { UseShellExecute = false, CreateNoWindow = true };
-            using (var p = Process.Start(i)) Journal.Note(p.WaitForExit(15000) && p.ExitCode == 0 ? "Game disc mounted: {0}" : "Game disc could not be mounted: {0}", image);
+            int err = ImageIso.Monter(image);
+            if (err != 0) { Journal.Note("Game disc could not be mounted: {0} ({1})", image, new System.ComponentModel.Win32Exception(err).Message); return; }
+            Journal.Note("Game disc mounted: {0}", image);
+            for (int n = 0; n < 50 && !DisquePresent(); n++) Thread.Sleep(100);   // Windows attribue la lettre du lecteur juste apres
         }
+        static bool DisquePresent() { return Lecteurs().Any(l => { try { return Directory.GetFiles(l, "TheGladiators*.zog").Length > 0; } catch { return false; } }); }
     }
 
     class Installation : Form

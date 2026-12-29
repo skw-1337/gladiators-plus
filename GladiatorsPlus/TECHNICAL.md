@@ -52,7 +52,15 @@ The Russian exe is not packed and shows `TfmDelphiStartWindow_Unicode`, with the
 The Japanese exe is packed. With a number it does not accept, it stops with an access violation at a changing address; without any
 number, it closes with code 0.
 
+If the last CD is missing and the game came from an `.iso`, `ImageIso.cs` mounts it with `OpenVirtualDisk` and `AttachVirtualDisk`
+(virtdisk.dll), read-only and without administrator rights.
+
 ## d3drm.dll (`tiers/d3drm`)
+
+It is shipped as `game-files\d3drm.dll` next to the launcher, which copies it beside the game after checking its SHA-256 (`Jeu.ShaD3drm`).
+It is built with the static C runtime, so the player has nothing to install. If the file is missing but an older version of it is already
+in the game folder, that one is kept. Since 0.8.1 it is a normal build (C runtime, `/GS`, version information); 0.8.0 had neither.
+The figures below were measured with the 0.8.0 build of the same code.
 
 The exe loads it dynamically and calls only `D3DRMVectorNormalize` and `D3DRMVectorRotate`; without the DLL it calls
 address 0. The replacement was compared with Microsoft's DLL on 200,000 random cases: largest difference 2.4e-7.

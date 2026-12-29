@@ -1,12 +1,12 @@
 /* Gladiators Plus - remplacant minimal de d3drm.dll (Direct3D Retained Mode, retire de Windows depuis Vista).
    The Gladiators charge cette DLL dynamiquement et n'appelle que deux fonctions mathematiques.
-   Ecrit d'apres la documentation publique de Direct3DRM ; aucun code de Microsoft. Sans CRT.
+   Ecrit d'apres la documentation publique de Direct3DRM ; aucun code de Microsoft.
+   Compile normalement : CRT statique (rien a installer), controle de pile /GS, fiche de version (d3drm.rc).
 
    Au chargement, la DLL regle aussi, en memoire, le tas du jeu (ReglerTas) et sa lecture des titres (ReglerTitres) : l'exe sur le disque n'est jamais modifie. */
 #include <windows.h>
 
 typedef struct { float x, y, z; } V;
-int _fltused = 0;
 static double rac(double v) { __asm { fld v
  fsqrt
  fstp v } return v; }
@@ -89,15 +89,13 @@ static int ReglerTas(void)
    ou plus, des que le jeu a le focus. Pour les fenetres d'un autre thread du jeu, on lit donc le titre que Windows
    garde en memoire, sans attendre. La reponse est la meme : le jeu voit toujours toutes les fenetres et leurs titres. */
 typedef int (WINAPI *TitreA)(HWND, LPSTR, int);
-typedef int (WINAPI *TitreW)(HWND, LPWSTR, int);
-typedef DWORD (WINAPI *FilDe)(HWND, LPDWORD);
-static TitreA titreA; static TitreW titreInterne; static FilDe filDe;
+static TitreA titreA;
 
 static int WINAPI TitreSansAttente(HWND f, LPSTR s, int n)
 {
-    DWORD pid = 0, fil = filDe(f, &pid); WCHAR w[256]; int k;
+    DWORD pid = 0, fil = GetWindowThreadProcessId(f, &pid); WCHAR w[256]; int k;
     if (!fil || pid != GetCurrentProcessId() || fil == GetCurrentThreadId() || !s || n <= 0) return titreA(f, s, n);
-    w[0] = 0; titreInterne(f, w, 256); w[255] = 0;
+    w[0] = 0; InternalGetWindowText(f, w, 256); w[255] = 0;
     for (k = 0; w[k]; k++) ;
     k = k ? WideCharToMultiByte(CP_ACP, 0, w, k, s, n - 1, 0, 0) : 0;
     s[k] = 0;
@@ -112,9 +110,7 @@ static int ReglerTitres(void)
     HMODULE u = GetModuleHandleA("user32.dll");
     if (!u) return 0;
     titreA = (TitreA)GetProcAddress(u, "GetWindowTextA");
-    titreInterne = (TitreW)GetProcAddress(u, "InternalGetWindowText");
-    filDe = (FilDe)GetProcAddress(u, "GetWindowThreadProcessId");
-    if (!titreA || !titreInterne || !filDe) return 0;
+    if (!titreA) return 0;
     return RemplacerImport((void *)titreA, (void *)TitreSansAttente);
 }
 
@@ -133,13 +129,6 @@ typedef void **(WINAPI *Create8)(UINT);
 typedef struct { int pas; BYTE *bits; } Verrou;
 static Create8 create8; static Creer creer; static M5 present; static M4 curseur;
 static HWND fenetre; static int plein, net;
-static BOOL (WINAPI *getRect)(HWND, RECT *);
-static BOOL (WINAPI *setPos)(HWND, HWND, int, int, int, int, UINT);
-static LONG (WINAPI *getStyle)(HWND, int);
-static LONG (WINAPI *setStyle)(HWND, int, LONG);
-static HMONITOR (WINAPI *moniteur)(HWND, DWORD);
-static BOOL (WINAPI *infoMoniteur)(HMONITOR, MONITORINFO *);
-static BOOL (WINAPI *reduite)(HWND);
 
 static void *Remplacer(void **table, int i, void *par)
 {
@@ -151,15 +140,15 @@ static void *Remplacer(void **table, int i, void *par)
 
 static HRESULT WINAPI Present8(void *d, DWORD a, DWORD b, DWORD c, DWORD e)
 {
-    if (plein && fenetre && !reduite(fenetre))
+    if (plein && fenetre && !IsIconic(fenetre))
     {
-        RECT r, *m; MONITORINFO i; LONG s = getStyle(fenetre, GWL_STYLE);
+        RECT r, *m; MONITORINFO i; LONG s = GetWindowLongA(fenetre, GWL_STYLE);
         i.cbSize = sizeof i; m = &i.rcMonitor;
-        if (getRect(fenetre, &r) && infoMoniteur(moniteur(fenetre, 2), &i) &&
+        if (GetWindowRect(fenetre, &r) && GetMonitorInfoA(MonitorFromWindow(fenetre, MONITOR_DEFAULTTONEAREST), &i) &&
             ((s & 0xC40000) || r.left != m->left || r.top != m->top || r.right != m->right || r.bottom != m->bottom))
         {
-            setStyle(fenetre, GWL_STYLE, (s & ~0xCF0000) | WS_POPUP);
-            setPos(fenetre, 0, m->left, m->top, m->right - m->left, m->bottom - m->top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            SetWindowLongA(fenetre, GWL_STYLE, (s & ~0xCF0000) | WS_POPUP);
+            SetWindowPos(fenetre, 0, m->left, m->top, m->right - m->left, m->bottom - m->top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
     }
     return present(d, a, b, c, e);
@@ -238,14 +227,9 @@ static int Option(char o)
 
 static int ReglerAffichage(void)
 {
-    HMODULE d = GetModuleHandleA("d3d8.dll"), u = GetModuleHandleA("user32.dll");
+    HMODULE d = GetModuleHandleA("d3d8.dll");
     plein = Option('P'); net = Option('C');
-    if (!d || !u || !(plein || net)) return 0;
-    *(FARPROC *)&getRect = GetProcAddress(u, "GetWindowRect"); *(FARPROC *)&setPos = GetProcAddress(u, "SetWindowPos");
-    *(FARPROC *)&getStyle = GetProcAddress(u, "GetWindowLongA"); *(FARPROC *)&setStyle = GetProcAddress(u, "SetWindowLongA");
-    *(FARPROC *)&moniteur = GetProcAddress(u, "MonitorFromWindow"); *(FARPROC *)&infoMoniteur = GetProcAddress(u, "GetMonitorInfoA");
-    *(FARPROC *)&reduite = GetProcAddress(u, "IsIconic");
-    if (!getRect || !setPos || !getStyle || !setStyle || !moniteur || !infoMoniteur || !reduite) plein = 0;
+    if (!d || !(plein || net)) return 0;
     create8 = (Create8)GetProcAddress(d, "Direct3DCreate8");
     return create8 ? RemplacerImport((void *)create8, (void *)Direct3D8) : 0;
 }
@@ -260,12 +244,12 @@ static void Publier(char *nom, int pos, int etat)
 
 /* resultats, visibles de l'exterieur (test, journal du lanceur) dans le nom de trois objets Windows :
    GladiatorsPlus-tas-<pid>-<etat>, GladiatorsPlus-titres-<pid>-<nombre> et GladiatorsPlus-ecran-<pid>-<nombre> */
+/* DllMain ne charge aucune DLL, ne cree aucun thread et n'attend rien (verrou du chargeur). Pas de DisableThreadLibraryCalls : deconseille avec le CRT statique. */
 BOOL __stdcall DllMain(HINSTANCE h, DWORD raison, LPVOID x)
 {
     if (raison == DLL_PROCESS_ATTACH)
     {
         char tas[] = "GladiatorsPlus-tas-00000000-0", titres[] = "GladiatorsPlus-titres-00000000-0", ecran[] = "GladiatorsPlus-ecran-00000000-0";
-        DisableThreadLibraryCalls(h);
         /* m et t : correctif coupe par l'utilisateur ; sans le lanceur, les deux restent actifs */
         Publier(tas, 19, Option('m') ? 9 : ReglerTas());
         Publier(titres, 22, Option('t') ? 0 : ReglerTitres());

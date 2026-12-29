@@ -7,7 +7,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -359,16 +358,14 @@ namespace GladiatorsPlus
             Journal.Note("DataZPatch003.dat set aside");
         }
 
-        // ------------------------------------------------------------------ d3drm.dll (integre) et dgVoodoo (telecharge)
+        // ------------------------------------------------------------------ d3drm.dll (fourni a cote du lanceur) et dgVoodoo (telecharge)
 
         const string UrlDgVoodoo = "https://github.com/dege-diosg/dgVoodoo2/releases/download/v2.87.5/dgVoodoo2_87_5.zip";
         const string ShaDgVoodoo = "5FFDE6927F7355CA3FDD5D785B581256A8E6539FA13E395A891ADE6BA1040850";
 
-        public static byte[] D3drmIntegre()
-        {
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("d3drm.dll"))
-            { var b = new byte[s.Length]; int o = 0, n; while ((n = s.Read(b, o, b.Length - o)) > 0) o += n; return b; }
-        }
+        /// <summary>Notre d3drm.dll (source : tiers\d3drm) est un fichier visible du ZIP, dans "game-files" a cote du lanceur.</summary>
+        public const string ShaD3drm = "950D0E8FF160934E02120520CCF3C9290AE8375C5B07A70E6A2533E7601EB8C6";
+        public static string D3drmFournie = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"game-files\d3drm.dll");
 
         /// <summary>Met de cote un fichier qui n'est pas au lanceur, sans jamais ecraser une copie precedente.</summary>
         void MettreDeCote(string f)
@@ -381,17 +378,27 @@ namespace GladiatorsPlus
 
         public void InstallerD3drm()
         {
-            string f = Path.Combine(Dossier, "d3drm.dll"); var b = D3drmIntegre();
+            string f = Path.Combine(Dossier, "d3drm.dll"), neuf = f + ".tmp"; bool ancienne = false;
             if (File.Exists(f))
             {
-                var a = File.ReadAllBytes(f);
-                if (a.SequenceEqual(b)) return;
-                // une ancienne version de notre DLL est simplement remplacee
-                if (Encoding.ASCII.GetString(a).Contains("GladiatorsPlus-tas-")) File.Delete(f); else MettreDeCote(f);
+                if (Sha256(f) == ShaD3drm) return;
+                ancienne = EstNotreD3drm(f);
             }
-            File.WriteAllBytes(f, b);
+            if (!File.Exists(D3drmFournie))
+            {
+                // lanceur remplace seul dans une installation existante : la DLL deja en place convient
+                if (ancienne) { Journal.Note("game-files\\d3drm.dll not found next to the launcher: the one already in the game folder is kept"); return; }
+                throw new InvalidOperationException("d3drm.dll is missing. Extract the whole ZIP, then start GladiatorsPlus.exe from that folder.");
+            }
+            File.Copy(D3drmFournie, neuf, true);
+            if (Sha256(neuf) != ShaD3drm) { File.Delete(neuf); throw new InvalidOperationException("d3drm.dll is damaged or from another version. Extract the whole ZIP again."); }
+            // une ancienne version de notre DLL est simplement remplacee
+            if (ancienne) File.Delete(f); else if (File.Exists(f)) MettreDeCote(f);
+            File.Move(neuf, f);
             Journal.Note("Gladiators Plus d3drm.dll installed");
         }
+
+        static bool EstNotreD3drm(string f) { return Encoding.ASCII.GetString(File.ReadAllBytes(f)).Contains("GladiatorsPlus-tas-"); }
 
         static bool EstDgVoodoo(string f)
         {
@@ -481,7 +488,7 @@ namespace GladiatorsPlus
             foreach (var n in new[] { "d3drm.dll", "D3D8.dll", "dgVoodoo.conf" })
             {
                 string f = Path.Combine(Dossier, n), o = Path.Combine(Originaux, n);
-                bool aNous = !File.Exists(f) || n == "dgVoodoo.conf" || (n == "D3D8.dll" ? EstDgVoodoo(f) : Encoding.ASCII.GetString(File.ReadAllBytes(f)).Contains("GladiatorsPlus-tas-"));
+                bool aNous = !File.Exists(f) || n == "dgVoodoo.conf" || (n == "D3D8.dll" ? EstDgVoodoo(f) : EstNotreD3drm(f));
                 if (!aNous) continue;
                 if (File.Exists(f)) File.Delete(f);
                 if (File.Exists(o)) File.Move(o, f);

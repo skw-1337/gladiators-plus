@@ -9,7 +9,7 @@
 real-time strategy game by Eugen Systems and Arxel Tribe: it fixes the crashes at start and the black screen, adds borderless
 full screen, and installs the game from its original CDs.
 
-**[Download GladiatorsPlus.exe](https://github.com/skw-1337/gladiators-plus/releases/latest)** (one file, nothing to install). You need your own copy of the game.
+**[Download the ZIP](https://github.com/skw-1337/gladiators-plus/releases/latest)**, extract it all, start `GladiatorsPlus.exe`. Nothing to install. You need your own copy of the game.
 
 ![The Gladiators launcher: single player, local network, Internet, fixes and display settings](docs/gladiators-plus.png)
 
@@ -17,13 +17,13 @@ full screen, and installs the game from its original CDs.
 **Русский** : лаунчер и неофициальный патч для игры «Гладиаторы» (The Gladiators, Руссобит-М, 2003) на Windows 10 и 11. Русская версия 1.2 запускается.<br>
 **日本語** : The Gladiators（2003年、ナツメ）を Windows 10 / 11 で動かすための非公式ランチャーです。日本語版は CD からインストールできますが、起動は未確認です。
 
-[What it fixes](#what-it-fixes) · [Install](#install) · [Install from CD](#install-from-cd) · [Which case are you in?](#which-case-are-you-in) · [Languages](#languages) · [Report a problem](https://github.com/skw-1337/gladiators-plus/issues)
+[What it fixes](#what-it-fixes) · [Install](#install) · [Install from CD](#install-from-cd) · [Which case are you in?](#which-case-are-you-in) · [Languages](#languages) · [Windows warning](#windows-warning) · [Report a problem](https://github.com/skw-1337/gladiators-plus/issues)
 
 ## What it fixes
 
 | Problem on a modern PC | Fix |
 |---|---|
-| Crash at start (access violation at address 0) | The game needs `d3drm.dll`, which Windows no longer ships. A small replacement, written from scratch, is bundled. |
+| Crash at start (access violation at address 0) | The game needs `d3drm.dll`, which Windows no longer ships. A small replacement, written from scratch, comes in the ZIP (`game-files`). |
 | Random crash while loading (about 1 start in 6) | The game's memory manager gives back memory that is still in use. The replacement DLL turns that off, in memory only. |
 | Black screen for 15 seconds or more after choosing a mode | The game asks every window for its title and waits for one of Windows' own that never answers. The title is now read without waiting. |
 | Freeze at start without a Direct3D 8 wrapper | **dgVoodoo 2** (Direct3D 11), with 256 MB of video memory: the game reads more than 2 GB as a negative number. |
@@ -51,7 +51,7 @@ that your current version is saved.
 ## Install
 
 1. Install the game (your own copy). If its installer does not work, use **INSTALL FROM CD** in the launcher: see below.
-2. Run `GladiatorsPlus.exe` (**never as administrator**). If the game is in `Program Files`, press **COPY THE GAME**: one click,
+2. Extract the whole ZIP into a folder and run `GladiatorsPlus.exe` from there (**never as administrator**). If the game is in `Program Files`, press **COPY THE GAME**: one click,
    it goes to `C:\Jeux` or `C:\Games`.
 3. Optional: patch the *copy*. Open the launcher first, so that the current version is saved. Then in the patch installer, choose the folder shown at the bottom of the launcher.
    - **1.1 Multiplayer**, in your language. It already includes the 1.1 Single Player patch.
@@ -80,6 +80,22 @@ own checksums. The window also opens by itself when no game is found.
 - All editions read their number from the same place in Windows. The launcher keeps one per game folder and puts the right one
   back before each start, so several editions can live side by side.
 - Tested with the French, English, Russian and Japanese discs. For any other installer, the launcher says so and copies nothing.
+
+## Windows warning
+
+Windows or your antivirus may warn you about this program. It is new, few people have downloaded it yet, and it is not signed,
+because a signing certificate costs money every year. Version 0.8.0 was flagged by Windows Defender as `Trojan:Win32/Wacatac.H!ml`;
+names ending in `!ml` come from an automatic guess, not from a known virus. Version 0.8.1 was reorganised to be easier to check:
+the file the game needs is now visible in the ZIP instead of being stored inside the launcher.
+
+You do not have to take our word for it:
+
+- all the source code is in this repository;
+- the SHA-256 of each file is on the [release page](https://github.com/skw-1337/gladiators-plus/releases/latest). To see the one of your
+  download: `certutil -hashfile GladiatorsPlus-0.8.1.zip SHA256`;
+- you can [build it yourself](#building) in a few seconds.
+
+If the warning worries you, do not run it. A report in [Issues](https://github.com/skw-1337/gladiators-plus/issues) helps: antivirus name, detection name, version.
 
 ## Which case are you in?
 
@@ -115,8 +131,10 @@ Reports are welcome, with the content of *FILES AND LOG*. Changing version does 
 
 ## Building
 
-`GladiatorsPlus\compiler.bat` uses the C# compiler that comes with Windows. `GladiatorsPlus\tester.bat` runs the tests,
-without any game file. Technical notes: [`GladiatorsPlus/TECHNICAL.md`](GladiatorsPlus/TECHNICAL.md).
+`GladiatorsPlus\compiler.bat` makes the folder `GladiatorsPlus\build\GladiatorsPlus`, ready to use. The C# compiler that comes with Windows is
+enough. If Visual Studio 2022 or its Build Tools are installed, their compiler is used instead, and the same compiler version always
+gives the same file, byte for byte. `GladiatorsPlus\tester.bat` runs the tests, without any game file.
+`GladiatorsPlus\tiers\d3drm\compiler.bat` rebuilds `d3drm.dll` (needs the C++ Build Tools). Technical notes: [`GladiatorsPlus/TECHNICAL.md`](GladiatorsPlus/TECHNICAL.md).
 
 ## See also
 

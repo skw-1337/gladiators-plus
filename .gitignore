@@ -1,5 +1,4 @@
 # compiled binary: attached to GitHub releases, not stored in the repository
-GladiatorsPlus/GladiatorsPlus.exe
 GladiatorsPlus/build/
 *.pdb
 
